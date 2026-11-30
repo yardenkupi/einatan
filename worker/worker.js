@@ -79,17 +79,33 @@ function models(env) {
 }
 
 // Calls Gemini, moving to the next model when one is unavailable (404 / 503) or busy (500).
+// res.tried lists "model:status" for every attempt, for error reports.
 async function callGemini(env, method, payload) {
   let res = null;
+  const tried = [];
   for (const model of models(env)) {
     res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${method}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
       body: JSON.stringify(payload),
     });
+    tried.push(`${model}:${res.status}`);
     if (![404, 500, 503].includes(res.status)) break;
   }
+  res.tried = tried;
   return res;
+}
+
+// Names of the Flash models this key can call (no secrets in the answer).
+async function listModels(env) {
+  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
+    headers: { "x-goog-api-key": env.GEMINI_API_KEY },
+  });
+  if (!res.ok) return `list failed: ${res.status}`;
+  const data = await res.json();
+  return (data.models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent") && /flash/.test(m.name))
+    .map((m) => m.name.replace("models/", ""));
 }
 
 async function pickEpisodes(env, query) {
@@ -120,6 +136,9 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
     if (request.method === "GET" && url.pathname === "/") {
       return reply(request, env, 200, env.GEMINI_API_KEY && env.SITE_URL ? "ok" : "missing GEMINI_API_KEY or SITE_URL");
+    }
+    if (request.method === "GET" && url.pathname === "/models" && env.GEMINI_API_KEY) {
+      return reply(request, env, 200, { configured: models(env), available: await listModels(env) });
     }
     if (request.method !== "POST" || url.pathname !== "/ask") return reply(request, env, 404, "not found");
     if (!env.GEMINI_API_KEY || !env.SITE_URL) return reply(request, env, 500, "worker is not configured");
@@ -155,7 +174,7 @@ export default {
     });
     if (!gemini.ok) {
       const detail = (await gemini.text().catch(() => "")).slice(0, 300);
-      return reply(request, env, gemini.status === 429 ? 429 : 502, `gemini ${gemini.status} ${detail}`);
+      return reply(request, env, gemini.status === 429 ? 429 : 502, `gemini ${gemini.tried.join(", ")} ${detail}`);
     }
     return new Response(gemini.body, {
       status: 200,
