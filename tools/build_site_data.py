@@ -1,0 +1,56 @@
+# Build the data files of the Einatan app from the Hebrew episode summaries.
+# Usage: python -I tools/build_site_data.py <podcast folder> <principles.he.md> <app folder>
+import json, pathlib, re, shutil, sys
+sys.stdout.reconfigure(encoding="utf-8")
+folder, principles, app = (pathlib.Path(a) for a in sys.argv[1:4])
+spotify = {}
+for line in (folder / "episodes.txt").read_text(encoding="utf-8").splitlines():
+    if "|" in line:
+        num, sid = line.strip().split("|", 1)
+        spotify[int(num)] = sid.strip()
+chunks = []
+for batch in sorted((folder / "batches_he").glob("batch_*.he.md")):
+    text = batch.read_text(encoding="utf-8").replace("\r\n", "\n")
+    for c in re.split(r"(?m)^(?=## #\d{3} )", text):
+        c = re.sub(r"(\n\s*-{3,}\s*)+$", "", c.strip()).strip()
+        if re.match(r"## #\d{3} ", c):
+            chunks.append(c)
+chunks.sort(key=lambda c: int(c[4:7]))
+recs = []
+for c in chunks:
+    lines = c.split("\n")
+    rest = re.match(r"## #(\d{3}) · (.*)", lines[0]).group(2).strip()
+    q1, q2 = rest.find('"'), rest.rfind('"')
+    ok = q1 != -1 and q2 > q1
+    title = rest[q1 + 1:q2].strip() if ok else rest
+    label = rest[:q1].strip(" —-·") if ok else ""
+    meta = next((l for l in lines if l.startswith("**פורסם:**")), "")
+    one = next((l for l in lines if l.startswith("**בשורה אחת:**")), "")
+    if "אין תמליל" in (meta + c[:900]):
+        continue
+    released = re.search(r"\*\*פורסם:\*\*\s*(.*?)(?=\s+·\s+\*\*|$)", meta)
+    body = "\n".join(l for l in lines[1:] if l not in (meta, one)).strip()
+    kp = body.split("### נקודות מפתח", 1)
+    n = int(c[4:7])
+    recs.append({"n": n, "label": label, "title": title,
+                 "released": released.group(1).strip() if released else "",
+                 "spotify": spotify.get(n, ""),
+                 "oneLine": one.replace("**בשורה אחת:**", "").strip(),
+                 "key": kp[1].strip() if len(kp) == 2 else "", "body": kp[0].strip()})
+# Client data: everything, one record per line.
+with open(app / "kb.json", "w", encoding="utf-8") as f:
+    f.write("[\n" + ",\n".join(json.dumps(r, ensure_ascii=False) for r in recs) + "\n]\n")
+# Worker data: plain text, so the worker never parses large JSON.
+def clip(s, n):
+    return s if len(s) <= n else s[:n] + "…"
+index = "\n".join(f"#{r['n']:03d} | {r['title']} | {clip(r['oneLine'].replace('**', ''), 200)}" for r in recs)
+(app / "index.txt").write_text(index + "\n", encoding="utf-8")
+for old in (app / "ep").glob("*.txt"):
+    old.unlink()
+for r in recs:
+    text = (f"## #{r['n']:03d} · {r['label']} — \"{r['title']}\" (פורסם: {r['released']})\n"
+            f"בשורה אחת: {r['oneLine']}\n\nנקודות מפתח:\n{r['key']}\n\nמתוך הסיכום:\n{clip(r['body'], 6500)}\n")
+    (app / "ep" / f"{r['n']:03d}.txt").write_text(text, encoding="utf-8")
+shutil.copyfile(principles, app / "principles.he.md")
+print(len(recs), "episodes; kb", (app / "kb.json").stat().st_size, "index", (app / "index.txt").stat().st_size,
+      "spotify missing", [r["n"] for r in recs if not r["spotify"]][:10])
