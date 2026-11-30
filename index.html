@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>עינתן</title>
+<meta name="description" content="יועץ להורים ברוח הגישה של עינת נתן, מתוך פרקי הפודקאסט &quot;אמא אבא&quot;">
+<meta name="theme-color" content="#7b3f68">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="עינתן">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&family=Secular+One&display=swap">
+<style>
+/* Layout: one calm column, like a conversation at the kitchen table in the evening; composer pinned to the bottom. */
+:root {
+  --bg: #f2f5f0;          /* sage mist */
+  --surface: #ffffff;
+  --surface-2: #e7ede5;
+  --ink: #1f2a24;
+  --muted: #5a695f;
+  --line: #d4ddd2;
+  --accent: #7b3f68;      /* plum */
+  --accent-ink: #ffffff;
+  --accent-soft: #f2e5ee;
+  --honey: #b7790a;
+  --honey-soft: #fbefd3;
+  --danger: #a23b2a;
+  --danger-soft: #fbe7e3;
+  --shadow: 0 1px 2px rgba(31, 42, 36, .06), 0 8px 24px rgba(31, 42, 36, .06);
+  --font-display: "Secular One", "Assistant", "Segoe UI", Arial, sans-serif;
+  --font-body: "Assistant", "Segoe UI", "Arial Hebrew", Arial, sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141a17; --surface: #1c2420; --surface-2: #232d28; --ink: #e7eee9; --muted: #a3b2a9;
+    --line: #2f3b35; --accent: #e3a6cf; --accent-ink: #2a1023; --accent-soft: #3a2433;
+    --honey: #f0c060; --honey-soft: #3a3020; --danger: #f29a8a; --danger-soft: #3d2420;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 17px; line-height: 1.65;
+  padding-top: env(safe-area-inset-top, 0px);
+  -webkit-text-size-adjust: 100%;
+}
+img { max-width: 100%; }
+.app {
+  max-width: 780px; margin: 0 auto; min-height: 100%;
+  display: flex; flex-direction: column;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+button, textarea, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+
+/* Header */
+.top { display: flex; align-items: center; gap: 14px; padding-block: 18px 10px; flex-wrap: wrap; }
+.mark { width: 48px; height: 48px; flex: none; border-radius: 12px; }
+.brand { min-width: 0; flex: 1; }
+.brand h1 { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 34px; line-height: 1.1; color: var(--accent); }
+.brand p { margin: 2px 0 0; color: var(--muted); font-size: 15px; text-wrap: balance; }
+.top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ghost {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px;
+  padding: 6px 14px; font-size: 15px; font-weight: 600; color: var(--ink);
+}
+.ghost:hover { border-color: var(--accent); color: var(--accent); }
+.ghost.install { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.ios-hint { background: var(--honey-soft); border-radius: 12px; padding: 8px 14px; font-size: 15px; margin-bottom: 8px; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.ios-hint button { border: 0; background: none; color: var(--muted); font-size: 20px; line-height: 1; padding: 0 4px; }
+
+/* History drawer */
+.history { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 16px; margin-bottom: 12px; }
+.history h2 { margin: 0 0 6px; font-size: 15px; letter-spacing: .02em; color: var(--muted); font-weight: 600; }
+.history ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.history li button { width: 100%; text-align: start; background: none; border: 0; padding: 8px 6px; border-radius: 8px; display: flex; gap: 10px; justify-content: space-between; }
+.history li button:hover { background: var(--surface-2); }
+.history .when { color: var(--muted); font-size: 13px; flex: none; }
+.history .q { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.history .empty { color: var(--muted); font-size: 15px; }
+
+/* Welcome */
+.welcome { padding-block: 10px 8px; }
+.welcome .lead { font-size: 20px; margin: 0 0 4px; font-weight: 600; text-wrap: balance; }
+.welcome .sub { margin: 0 0 18px; color: var(--muted); }
+.starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.starter {
+  text-align: start; background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  padding: 12px 14px; display: grid; gap: 4px; transition: border-color .15s, transform .15s;
+}
+.starter:hover { border-color: var(--accent); transform: translateY(-1px); }
+.starter .topic { font-size: 13px; font-weight: 700; color: var(--honey); letter-spacing: .02em; }
+.starter .text { font-size: 16px; line-height: 1.45; }
+
+/* Thread */
+.thread { flex: 1; display: flex; flex-direction: column; gap: 18px; padding-block: 12px 24px; }
+.msg-user {
+  align-self: flex-start; max-width: 88%; background: var(--accent-soft); color: var(--ink);
+  border-radius: 18px 18px 18px 4px; padding: 10px 16px; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.msg-user .age { display: block; font-size: 13px; color: var(--muted); }
+.msg-bot { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 18px 20px; box-shadow: var(--shadow); min-width: 0; }
+.msg-bot .status { color: var(--muted); display: flex; align-items: center; gap: 10px; }
+.dots { display: inline-flex; gap: 4px; }
+.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); opacity: .3; animation: pulse 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } .starter { transition: none; } }
+.answer { overflow-wrap: anywhere; }
+.answer > :first-child { margin-top: 0; }
+.answer h3 { font-family: var(--font-display); font-weight: 400; font-size: 20px; color: var(--accent); margin: 18px 0 6px; display: flex; align-items: center; gap: 8px; }
+.answer h3::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--honey); flex: none; }
+.answer p { margin: 0 0 10px; }
+.answer ul, .answer ol { margin: 0 0 10px; padding-inline-start: 22px; }
+.answer li { margin-bottom: 4px; }
+.answer blockquote { margin: 8px 0; padding: 8px 14px; border-inline-start: 3px solid var(--honey); background: var(--honey-soft); border-radius: 8px; }
+.answer strong { font-weight: 700; }
+.answer a { color: var(--accent); }
+.answer .ep-link { font-weight: 700; text-decoration: none; border-bottom: 1px dotted var(--accent); }
+.bot-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.bot-foot .label { font-size: 13px; color: var(--muted); }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 14px; text-decoration: none;
+  background: var(--surface-2); color: var(--ink); border-radius: 999px; padding: 3px 12px; max-width: 100%;
+}
+.chip b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.chip:hover { outline: 1px solid var(--accent); }
+.copy { margin-inline-start: auto; border: 0; background: none; color: var(--muted); font-size: 14px; padding: 2px 6px; border-radius: 6px; }
+.copy:hover { color: var(--accent); }
+.note { font-size: 14px; color: var(--muted); margin-top: 8px; }
+.err { background: var(--danger-soft); color: var(--danger); border-radius: 12px; padding: 10px 14px; margin-top: 8px; font-size: 15px; }
+.mode-note { background: var(--honey-soft); border-radius: 12px; padding: 10px 14px; font-size: 15px; margin-bottom: 12px; }
+.found { display: grid; gap: 14px; }
+.found h4 { margin: 0 0 4px; font-size: 17px; }
+.found h4 a { color: var(--accent); text-decoration: none; }
+
+/* Composer */
+.composer {
+  position: sticky; bottom: 0; padding-block: 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to top, var(--bg) 75%, transparent);
+}
+.ages { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; margin-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
+.ages::-webkit-scrollbar { display: none; }
+.age-btn, .ages .label { flex: none; }
+.welcome-fine { margin-top: 16px; }
+.ages .label { font-size: 14px; color: var(--muted); margin-inline-end: 2px; }
+.age-btn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.age-btn[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.box { display: flex; align-items: flex-end; gap: 8px; background: var(--surface); border: 1.5px solid var(--line); border-radius: 22px; padding: 8px; box-shadow: var(--shadow); }
+.box:focus-within { border-color: var(--accent); }
+.box textarea { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; resize: none; padding: 6px 10px; max-height: 40vh; line-height: 1.5; font-size: 17px; }
+.send { flex: none; border: 0; border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-weight: 700; padding: 8px 18px; }
+.send[disabled] { opacity: .45; cursor: default; }
+.stop { flex: none; border: 1px solid var(--line); background: var(--surface-2); border-radius: 999px; padding: 8px 16px; font-weight: 600; }
+.fine { font-size: 13px; color: var(--muted); margin: 8px 4px 0; line-height: 1.5; }
+.fine b { color: var(--ink); font-weight: 600; }
+
+/* Episode pages (overlay) */
+.sheet { position: fixed; inset: 0; z-index: 20; background: var(--bg); overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.sheet-bar {
+  position: sticky; top: 0; z-index: 1; background: var(--bg); border-bottom: 1px solid var(--line);
+  padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom: 10px;
+}
+.sheet-bar .inner, .sheet-body {
+  max-width: 780px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.sheet-bar .inner { display: flex; gap: 10px; align-items: center; }
+.sheet-bar input { flex: 1; min-width: 0; border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 14px; font-size: 16px; }
+.sheet-body { padding-block: 18px calc(32px + env(safe-area-inset-bottom, 0px)); }
+.ep-eyebrow { font-size: 14px; color: var(--honey); font-weight: 700; letter-spacing: .02em; }
+.ep-title { font-family: var(--font-display); font-weight: 400; font-size: 30px; line-height: 1.2; color: var(--accent); margin: 2px 0 6px; text-wrap: balance; }
+.ep-meta { color: var(--muted); font-size: 15px; display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 14px; }
+.ep-meta a { color: var(--accent); font-weight: 600; }
+.ep-lede { font-size: 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px; margin-bottom: 8px; }
+.ep-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ep-list a { display: grid; gap: 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; text-decoration: none; color: var(--ink); }
+.ep-list a:hover { border-color: var(--accent); }
+.ep-list .t { font-weight: 700; }
+.ep-list .t b { color: var(--accent); font-variant-numeric: tabular-nums; margin-inline-end: 6px; }
+.ep-list .o { font-size: 15px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.count { color: var(--muted); font-size: 14px; margin-bottom: 10px; }
+
+@media (max-width: 560px) {
+  body { font-size: 16px; }
+  .starters { grid-template-columns: minmax(0, 1fr); }
+  .brand h1 { font-size: 28px; }
+  .brand p { font-size: 14px; }
+  .msg-user { max-width: 100%; }
+  .msg-bot { padding: 14px; }
+  .ep-title { font-size: 26px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <img class="mark" src="icon-192.png" alt="" width="48" height="48">
+    <div class="brand">
+      <h1>עינתן</h1>
+      <p>יועץ להורים ברוח הגישה של עינת נתן, מתוך 152 פרקים של הפודקאסט "אמא אבא"</p>
+    </div>
+    <div class="top-actions">
+      <button class="ghost install" id="btn-install" type="button" hidden>התקנה</button>
+      <button class="ghost" id="btn-episodes" type="button">כל הפרקים</button>
+      <button class="ghost" id="btn-history" type="button" aria-expanded="false">שיחות קודמות</button>
+      <button class="ghost" id="btn-new" type="button">שיחה חדשה</button>
+    </div>
+  </header>
+
+  <div class="ios-hint" id="ios-hint" hidden>
+    <span>כדי להתקין באייפון: כפתור השיתוף ואז "הוספה למסך הבית".</span>
+    <button type="button" id="ios-hint-close" aria-label="סגירה">×</button>
+  </div>
+
+  <section class="history" id="history" hidden>
+    <h2>שיחות קודמות (נשמרות רק במכשיר הזה)</h2>
+    <ul id="history-list"></ul>
+  </section>
+
+  <section class="welcome" id="welcome">
+    <p class="lead">ספרו מה קרה, ונחשוב יחד מה עושים.</p>
+    <p class="sub">כתבו את המצב במילים שלכם: מה קרה, בן או בת כמה, ומה כבר ניסיתם. או התחילו מאחת הדוגמאות:</p>
+    <div class="starters" id="starters"></div>
+    <p class="fine welcome-fine">
+      כלי אישי ולא רשמי, שאינו קשור לעינת נתן או לפודקאסט. התשובות נכתבות בבינה מלאכותית (Gemini של Google, שמקבל את מה שכותבים כאן) מתוך סיכומים לא רשמיים של הפרקים, ועלולות לטעות. הן לא תחליף לאנשי מקצוע.
+      <b>במצב של סכנה:</b> משטרה 100 · ער"ן 1201 · מוקד 118 של משרד הרווחה.
+    </p>
+  </section>
+
+  <main class="thread" id="thread" aria-live="polite"></main>
+
+  <footer class="composer">
+    <div class="ages" id="ages" role="group" aria-label="גיל הילד">
+      <span class="label">גיל הילד:</span>
+    </div>
+    <form class="box" id="form">
+      <label for="q" hidden>מה קרה?</label>
+      <textarea id="q" rows="1" placeholder="למשל: הבן שלי בן 5 מרביץ לאחותו הקטנה כל פעם שהיא לוקחת לו משחק"></textarea>
+      <button class="stop" id="stop" type="button" hidden>עצירה</button>
+      <button class="send" id="send" type="submit" disabled>שליחה</button>
+    </form>
+  </footer>
+</div>
+
+<section class="sheet" id="sheet" hidden aria-modal="true" role="dialog" aria-labelledby="sheet-heading">
+  <div class="sheet-bar">
+    <div class="inner">
+      <button class="ghost" id="sheet-back" type="button">חזרה</button>
+      <label for="ep-search" hidden>חיפוש פרק</label>
+      <input id="ep-search" type="search" placeholder="חיפוש בפרקים: שינה, אחים, מתבגרים…" hidden>
+    </div>
+  </div>
+  <div class="sheet-body" id="sheet-body"></div>
+</section>
+
+<script src="config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
+<script>
+(() => {
+  "use strict";
+  const CONFIG = window.EINATAN_CONFIG || {};
+  const WORKER = (CONFIG.workerUrl || "").replace(/\/+$/, "");
+  const STORE_KEY = "einatan.chats.v1";
+  const AGES = ["לא צוין", "0–3", "3–6", "6–9", "9–12", "13+"];
+  const STARTERS = [
+    ["התפרצות זעם", "בן 4 נשכב על הרצפה בסופר וצורח כי לא קניתי לו ממתק. מה עושים ברגע עצמו, ומה אחר כך?"],
+    ["ריבים בין אחים", "שתי הבנות שלי, בנות 7 ו־10, רבות כל ערב על השלט, ואני מוצאת את עצמי צועקת עליהן."],
+    ["שקרים", "גיליתי שהבן שלי (8) שיקר שהכין שיעורי בית. איך מגיבים בלי להפוך את זה לחקירה?"],
+    ["מתבגרים", "הבת שלי בת 15 מסתגרת בחדר ועונה רק במילה אחת. איך מתקרבים אליה בלי לחפור?"],
+    ["אובדן", "סבא של הילדים נפטר השבוע. איך מספרים לילדים בני 5 ו־9, והאם לקחת אותם להלוויה?"],
+    ["מסכים", "כל סיום של זמן מסך אצל הבן שלי (6) נגמר בבכי ובצעקות. מה אפשר לעשות אחרת?"],
+    ["שינה", "הבן שלי בן 3 לא נרדם בלי שאשכב לידו, וזה לוקח שעה כל ערב. איך יוצאים מזה?"],
+    ["ביישנות", "הבת שלי (6) נצמדת אליי בכל מפגש משפחתי ולא מוכנה להגיד שלום. ללחוץ עליה או לוותר?"],
+  ];
+
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    thread: $("thread"), welcome: $("welcome"), starters: $("starters"), ages: $("ages"),
+    form: $("form"), q: $("q"), send: $("send"), stop: $("stop"),
+    history: $("history"), historyList: $("history-list"), btnHistory: $("btn-history"), btnNew: $("btn-new"),
+    btnEpisodes: $("btn-episodes"), btnInstall: $("btn-install"), iosHint: $("ios-hint"),
+    sheet: $("sheet"), sheetBody: $("sheet-body"), sheetBack: $("sheet-back"), epSearch: $("ep-search"),
+  };
+
+  let KB = [], byN = new Map();
+  let chat = freshChat();
+  let ctl = null, busy = false, age = AGES[0];
+
+  // ---------- helpers ----------
+  const pad = (n) => String(n).padStart(3, "0");
+  function freshChat() { return { id: "c" + Date.now(), age: AGES[0], turns: [], eps: [], updated: Date.now() }; }
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function store(key, value) { try { localStorage.setItem(key, value); } catch { /* storage is a convenience */ } }
+  function load(key) { try { return localStorage.getItem(key); } catch { return null; } }
+
+  function loadChats() { try { return JSON.parse(load(STORE_KEY) || "[]"); } catch { return []; } }
+  function saveChat() {
+    if (!chat.turns.length) return;
+    const all = loadChats().filter((c) => c.id !== chat.id);
+    chat.updated = Date.now();
+    all.unshift(chat);
+    store(STORE_KEY, JSON.stringify(all.slice(0, 25)));
+  }
+
+  // ---------- Hebrew-aware local search (episode list, and the answer when there is no AI) ----------
+  const STOP = new Set(("של את על עם זה זו זאת הוא היא הם הן אני אתה את אנחנו לא כן מה איך למה כי אם או גם רק כל יש אין היה היתה " +
+    "שלי שלו שלה שלנו לי לו לה לנו אותו אותה אותי כמו עוד מאוד כבר אז פה שם הזה הזאת אבל כדי ממש בן בת שנים שנה בני בנות " +
+    "אחרי לפני כמה מתי עכשיו תמיד פעם אצל אחד אחת שני שתי").split(" "));
+  function norm(s) { return s.replace(/[֑-ׇ]/g, "").replace(/["'״׳]/g, "").toLowerCase(); }
+  function stems(s) {
+    const out = new Set();
+    for (const w of norm(s).split(/[^א-תa-z0-9]+/)) {
+      if (w.length < 2 || STOP.has(w)) continue;
+      out.add(w);
+      let v = w;
+      for (let k = 0; k < 2 && v.length > 3 && "והבלמשכ".includes(v[0]); k++) { v = v.slice(1); out.add(v); }
+    }
+    return [...out].filter((w) => w.length >= 2 && !STOP.has(w));
+  }
+  function countIn(hay, needle, cap) {
+    let c = 0, i = hay.indexOf(needle);
+    while (i !== -1 && c < cap) { c++; i = hay.indexOf(needle, i + needle.length); }
+    return c;
+  }
+  function localRank(text) {
+    const qs = stems(text);
+    if (!qs.length) return [];
+    const scores = KB.map((e) => ({ n: e.n, s: 0 }));
+    for (const q of qs) {
+      let df = 0;
+      for (const e of KB) if (e._all.includes(q)) df++;
+      if (!df) continue;
+      const idf = Math.log(1 + KB.length / df);
+      KB.forEach((e, i) => {
+        const s = 6 * countIn(e._title, q, 3) + 3 * countIn(e._one, q, 4) + 2 * countIn(e._key, q, 6) + 0.3 * countIn(e._body, q, 12);
+        scores[i].s += s * idf;
+      });
+    }
+    return scores.filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
+  }
+
+  // ---------- rendering ----------
+  const TIME_RANGE = /(\d{1,2}:\d{2}(?::\d{2})?\s*[–-]\s*\d{1,2}:\d{2}(?::\d{2})?)/g;
+  function renderMarkdown(target, text) {
+    if (window.marked && window.DOMPurify) {
+      // Keep time ranges such as 0:00–6:00 left-to-right inside the RTL text.
+      const html = marked.parse(text, { gfm: true }).replace(TIME_RANGE, '<bdi dir="ltr">$1</bdi>');
+      target.innerHTML = DOMPurify.sanitize(html);
+      linkEpisodes(target);
+    } else {
+      target.textContent = text;
+    }
+  }
+  // Turn "#NNN" mentions into links to the episode page inside the app.
+  function linkEpisodes(root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) if (/#\d{3}/.test(walker.currentNode.nodeValue) && !walker.currentNode.parentElement.closest("a")) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      const frag = document.createDocumentFragment();
+      let last = 0;
+      node.nodeValue.replace(/#(\d{3})/g, (m, num, idx) => {
+        frag.append(node.nodeValue.slice(last, idx));
+        if (byN.has(Number(num))) { const a = el("a", "ep-link", m); a.href = `#ep-${num}`; frag.append(a); }
+        else frag.append(m);
+        last = idx + m.length;
+        return m;
+      });
+      frag.append(node.nodeValue.slice(last));
+      node.replaceWith(frag);
+    }
+  }
+  function epChips(ids, labelText) {
+    const foot = el("div", "bot-foot");
+    const known = ids.filter((n) => byN.has(n));
+    if (known.length) foot.append(el("span", "label", labelText));
+    for (const n of known) {
+      const e = byN.get(n);
+      const a = el("a", "chip"); a.href = `#ep-${pad(n)}`; a.title = e.label + " — " + e.title;
+      a.append(el("b", null, "#" + pad(n)), el("span", null, e.title));
+      foot.append(a);
+    }
+    return foot;
+  }
+  function addUser(text, ageText) {
+    const b = el("div", "msg-user");
+    if (ageText && ageText !== AGES[0]) b.append(el("span", "age", "גיל: " + ageText));
+    b.append(document.createTextNode(text));
+    els.thread.append(b);
+  }
+  function addBot() {
+    const box = el("article", "msg-bot");
+    const status = el("div", "status");
+    const dots = el("span", "dots"); dots.append(el("i"), el("i"), el("i"));
+    const label = el("span", null, "מחפש את הפרקים הרלוונטיים…");
+    status.append(dots, label);
+    const answer = el("div", "answer");
+    box.append(status, answer);
+    els.thread.append(box);
+    return { box, status, label, answer };
+  }
+  function finishBot(view, text, ids, extra) {
+    view.status.remove();
+    if (text) renderMarkdown(view.answer, text);
+    if (extra) view.box.append(extra);
+    const foot = epChips(ids, "על בסיס הפרקים:");
+    if (text) {
+      const copy = el("button", "copy", "העתקה"); copy.type = "button";
+      copy.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(text); copy.textContent = "הועתק"; }
+        catch { const r = document.createRange(); r.selectNodeContents(view.answer); const s = getSelection(); s.removeAllRanges(); s.addRange(r); copy.textContent = "סומן להעתקה"; }
+        setTimeout(() => { copy.textContent = "העתקה"; }, 1800);
+      });
+      foot.append(copy);
+    }
+    if (foot.childNodes.length) view.box.append(foot);
+  }
+  function errorCopy(code) {
+    switch (code) {
+      case "rate_limited": return "יש כרגע יותר מדי שאלות (מגבלת השימוש של Gemini). נסו שוב בעוד דקה או שתיים.";
+      case "offline": return "אין חיבור לאינטרנט, אז אני מציג את הפרקים הרלוונטיים בלבד.";
+      case "blocked": return "Gemini לא הסכים לענות על הניסוח הזה. נסו לתאר את המצב במילים אחרות.";
+      default: return "משהו השתבש בחיבור לשרת. אפשר לשלוח שוב.";
+    }
+  }
+  // Answer without AI: the most relevant episodes and their key points.
+  function searchOnlyAnswer(view, ids, note) {
+    view.status.remove();
+    const wrap = el("div", "found");
+    if (note) wrap.append(el("div", "mode-note", note));
+    if (!ids.length) wrap.append(el("p", null, "לא מצאתי פרק שמתאים למילים האלה. נסו לתאר את המצב אחרת."));
+    for (const n of ids) {
+      const e = byN.get(n);
+      const sec = el("section");
+      const h = el("h4"); const a = el("a", null, `#${pad(n)} · ${e.title}`); a.href = `#ep-${pad(n)}`; h.append(a);
+      const key = el("div", "answer"); renderMarkdown(key, e.key);
+      sec.append(h, el("p", null, e.oneLine.replace(/\*\*/g, "")), key);
+      wrap.append(sec);
+    }
+    view.answer.append(wrap);
+  }
+
+  function renderChat() {
+    els.thread.replaceChildren();
+    els.welcome.hidden = chat.turns.length > 0;
+    chat.turns.forEach((t, i) => {
+      if (t.role === "user") addUser(t.content, i === 0 ? chat.age : null);
+      else { const v = addBot(); finishBot(v, t.content, t.eps || []); }
+    });
+    setAge(chat.age || AGES[0]);
+  }
+  function renderHistory() {
+    const all = loadChats();
+    els.historyList.replaceChildren();
+    if (!all.length) { els.historyList.append(el("li", "empty", "עוד אין שיחות שמורות.")); return; }
+    for (const c of all) {
+      const li = el("li"); const b = el("button"); b.type = "button";
+      b.append(el("span", "q", c.turns[0]?.content || ""), el("span", "when", new Date(c.updated).toLocaleDateString("he-IL", { day: "numeric", month: "short" })));
+      b.addEventListener("click", () => { if (busy) return; chat = c; renderChat(); toggleHistory(false); window.scrollTo({ top: 0 }); });
+      li.append(b); els.historyList.append(li);
+    }
+  }
+  function toggleHistory(open) {
+    els.history.hidden = !open;
+    els.btnHistory.setAttribute("aria-expanded", String(open));
+    if (open) renderHistory();
+  }
+
+  // ---------- asking the worker ----------
+  // Reads Gemini's server-sent events and reports the growing answer text.
+  async function streamAnswer(res, onText) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "", text = "", finish = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut;
+      let grew = false;
+      while ((cut = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, cut).trim();
+        buffer = buffer.slice(cut + 1);
+        if (!line.startsWith("data:")) continue;
+        try {
+          const event = JSON.parse(line.slice(5).trim());
+          const cand = event.candidates?.[0];
+          for (const part of cand?.content?.parts || []) if (part.text && !part.thought) { text += part.text; grew = true; }
+          if (cand?.finishReason) finish = cand.finishReason;
+          if (event.promptFeedback?.blockReason) finish = "SAFETY";
+        } catch { /* a partial or keep-alive line */ }
+      }
+      if (grew) onText(text);
+    }
+    return { text, finish };
+  }
+
+  async function ask(text) {
+    if (busy || !text.trim()) return;
+    await kbPromise;
+    busy = true; setBusy(true);
+    const isFirst = chat.turns.length === 0;
+    if (isFirst) chat.age = age;
+    const question = text.trim();
+    const history = chat.turns.map((t) => ({ role: t.role, content: t.content }));
+    chat.turns.push({ role: "user", content: question });
+    els.welcome.hidden = true;
+    addUser(question, isFirst ? chat.age : null);
+    const view = addBot();
+    view.box.scrollIntoView({ behavior: "smooth", block: "start" });
+    const query = isFirst ? question : chat.turns[0].content + "\n" + question;
+
+    if (!WORKER || !navigator.onLine) {
+      chat.turns.pop();
+      const ids = localRank(query).slice(0, 3).map((r) => r.n);
+      searchOnlyAnswer(view, ids, WORKER ? errorCopy("offline") : "עדיין לא הוגדר חיבור ל־AI, אז אלה הפרקים הכי רלוונטיים ונקודות המפתח שלהם.");
+      busy = false; setBusy(false);
+      return;
+    }
+
+    ctl = new AbortController();
+    let partial = "";
+    try {
+      const res = await fetch(WORKER + "/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, age: chat.age, history, eps: isFirst ? [] : chat.eps }),
+        signal: ctl.signal,
+      });
+      if (!res.ok) throw { code: res.status === 429 ? "rate_limited" : "upstream" };
+      const ids = (res.headers.get("X-Episodes") || "").split(",").map(Number).filter((n) => byN.has(n));
+      if (ids.length) chat.eps = ids;
+      view.label.textContent = "כותב תשובה…";
+      let frame = 0;
+      const { text: answer, finish } = await streamAnswer(res, (t) => {
+        partial = t;
+        if (frame) return;
+        frame = requestAnimationFrame(() => { frame = 0; view.status.hidden = true; renderMarkdown(view.answer, partial); });
+      });
+      if (frame) cancelAnimationFrame(frame);
+      if (!answer.trim()) throw { code: finish === "SAFETY" || finish === "PROHIBITED_CONTENT" ? "blocked" : "upstream" };
+      chat.turns.push({ role: "assistant", content: answer, eps: chat.eps.slice() });
+      finishBot(view, answer, chat.eps, finish === "MAX_TOKENS" ? el("p", "note", "התשובה נקטעה באמצע. אפשר לבקש המשך.") : null);
+      saveChat();
+    } catch (e) {
+      if (e?.name === "AbortError") {
+        if (partial) { chat.turns.push({ role: "assistant", content: partial, eps: chat.eps.slice() }); finishBot(view, partial, chat.eps, el("p", "note", "נעצר.")); saveChat(); }
+        else { chat.turns.pop(); view.box.remove(); }
+      } else if (e instanceof TypeError && !partial) {
+        // The network failed before any answer: fall back to the episodes.
+        chat.turns.pop();
+        searchOnlyAnswer(view, localRank(query).slice(0, 3).map((r) => r.n), errorCopy("offline"));
+      } else {
+        if (partial) { chat.turns.push({ role: "assistant", content: partial, eps: chat.eps.slice() }); saveChat(); }
+        else chat.turns.pop();
+        finishBot(view, partial, partial ? chat.eps : [], el("div", "err", errorCopy(e?.code)));
+      }
+    } finally {
+      busy = false; ctl = null; setBusy(false);
+    }
+  }
+  function setBusy(on) {
+    els.stop.hidden = !on;
+    els.send.hidden = on;
+    els.q.disabled = on;
+    if (!on) updateSend();
+  }
+  function updateSend() { els.send.disabled = !els.q.value.trim() || busy; }
+  function autosize() { els.q.style.height = "auto"; els.q.style.height = Math.min(els.q.scrollHeight, window.innerHeight * 0.4) + "px"; }
+  function setAge(value) {
+    age = value;
+    for (const b of els.ages.querySelectorAll(".age-btn")) b.setAttribute("aria-pressed", String(b.dataset.age === value));
+  }
+
+  // ---------- episode pages ----------
+  let sheetOpenedFromApp = false;
+  function showEpisode(n) {
+    const e = byN.get(n);
+    if (!e) { closeSheet(); return; }
+    els.epSearch.hidden = true;
+    const body = els.sheetBody; body.replaceChildren();
+    body.append(el("div", "ep-eyebrow", `#${pad(n)} · ${e.label}`));
+    const h = el("h2", "ep-title", e.title); h.id = "sheet-heading"; body.append(h);
+    const meta = el("div", "ep-meta");
+    if (e.released) meta.append(el("span", null, "פורסם: " + e.released));
+    if (e.spotify) {
+      const a = el("a", null, "להאזנה בספוטיפיי");
+      a.href = "https://open.spotify.com/episode/" + encodeURIComponent(e.spotify); a.target = "_blank"; a.rel = "noopener";
+      meta.append(a);
+    }
+    meta.append(el("span", null, "סיכום לא רשמי מתוך תמליל אוטומטי"));
+    body.append(meta);
+    const lede = el("div", "ep-lede answer"); renderMarkdown(lede, e.oneLine); body.append(lede);
+    const main = el("div", "answer"); renderMarkdown(main, e.body + "\n\n### נקודות מפתח\n\n" + e.key); body.append(main);
+    openSheet();
+  }
+  function showEpisodeList() {
+    els.epSearch.hidden = false;
+    const body = els.sheetBody; body.replaceChildren();
+    const h = el("h2", "ep-title", "כל הפרקים"); h.id = "sheet-heading"; body.append(h);
+    const count = el("div", "count"); const list = el("ul", "ep-list");
+    body.append(count, list);
+    const draw = () => {
+      const q = els.epSearch.value.trim();
+      const order = q ? localRank(q).map((r) => r.n) : KB.map((e) => e.n);
+      count.textContent = q ? `${order.length} פרקים מתאימים` : `${order.length} פרקים, מהחדש לישן`;
+      list.replaceChildren();
+      for (const n of order.slice(0, 200)) {
+        const e = byN.get(n);
+        const li = el("li"); const a = el("a"); a.href = `#ep-${pad(n)}`;
+        const t = el("span", "t"); t.append(el("b", null, "#" + pad(n)), document.createTextNode(e.title));
+        a.append(t, el("span", "o", e.oneLine.replace(/\*\*/g, "")));
+        li.append(a); list.append(li);
+      }
+    };
+    els.epSearch.oninput = draw;
+    draw();
+    openSheet();
+  }
+  function openSheet() {
+    els.sheet.hidden = false;
+    els.sheet.scrollTop = 0;
+    document.body.style.overflow = "hidden";
+  }
+  function closeSheet() {
+    els.sheet.hidden = true;
+    document.body.style.overflow = "";
+  }
+  function route() {
+    const m = /^#ep-(\d{3})$/.exec(location.hash);
+    if (m) { if (kbReady) showEpisode(Number(m[1])); }
+    else if (location.hash === "#episodes") { if (kbReady) showEpisodeList(); }
+    else closeSheet();
+  }
+  window.addEventListener("hashchange", () => { sheetOpenedFromApp = true; route(); });
+  els.sheetBack.addEventListener("click", () => {
+    if (sheetOpenedFromApp && history.length > 1) history.back();
+    else { location.hash = ""; closeSheet(); }
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !els.sheet.hidden) els.sheetBack.click(); });
+
+  // ---------- wiring ----------
+  for (const [topic, text] of STARTERS) {
+    const b = el("button", "starter"); b.type = "button";
+    b.append(el("span", "topic", topic), el("span", "text", text));
+    b.addEventListener("click", () => { els.q.value = text; autosize(); updateSend(); els.q.focus(); });
+    els.starters.append(b);
+  }
+  AGES.forEach((a, i) => {
+    const b = el("button", "age-btn", a); b.type = "button"; b.dataset.age = a; b.id = "age-" + i;
+    b.addEventListener("click", () => setAge(a));
+    els.ages.append(b);
+  });
+  setAge(AGES[0]);
+  els.q.addEventListener("input", () => { autosize(); updateSend(); });
+  els.q.addEventListener("keydown", (e) => {
+    // Enter sends on a keyboard; on phones Enter makes a new line and the button sends.
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !matchMedia("(pointer: coarse)").matches) { e.preventDefault(); els.form.requestSubmit(); }
+  });
+  els.form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = els.q.value;
+    if (!text.trim() || busy) return;
+    els.q.value = ""; autosize(); updateSend(); els.q.blur();
+    ask(text);
+  });
+  els.stop.addEventListener("click", () => ctl?.abort());
+  els.btnNew.addEventListener("click", () => { if (busy) ctl?.abort(); chat = freshChat(); renderChat(); toggleHistory(false); window.scrollTo({ top: 0 }); });
+  els.btnHistory.addEventListener("click", () => toggleHistory(els.history.hidden));
+  els.btnEpisodes.addEventListener("click", () => { location.hash = "episodes"; });
+
+  // Install: Android/desktop get a button; iPhone gets a one-time hint.
+  let installEvent = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e; els.btnInstall.hidden = false; });
+  els.btnInstall.addEventListener("click", async () => {
+    if (!installEvent) return;
+    installEvent.prompt();
+    try { await installEvent.userChoice; } catch { /* dismissed */ }
+    installEvent = null; els.btnInstall.hidden = true;
+  });
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone && !load("einatan.iosHint")) els.iosHint.hidden = false;
+  $("ios-hint-close").addEventListener("click", () => { els.iosHint.hidden = true; store("einatan.iosHint", "1"); });
+
+  // ---------- data ----------
+  let kbReady = false;
+  const kbPromise = fetch("kb.json").then((r) => r.json()).then((kb) => {
+    KB = kb;
+    for (const e of KB) {
+      e._title = norm(e.title); e._one = norm(e.oneLine); e._key = norm(e.key); e._body = norm(e.body);
+      e._all = e._title + " " + e._one + " " + e._key + " " + e._body;
+      byN.set(e.n, e);
+    }
+    kbReady = true;
+    route();
+  }).catch(() => {
+    els.welcome.append(el("div", "err", "לא הצלחתי לטעון את סיכומי הפרקים. בדקו את החיבור וטענו את הדף מחדש."));
+  });
+
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* offline support is optional */ });
+  }
+})();
+</script>
+</body>
+</html>
