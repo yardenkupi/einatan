@@ -4,7 +4,7 @@
 // Settings (Worker > Settings > Variables and Secrets):
 //   GEMINI_API_KEY  (secret, required)  key from https://aistudio.google.com/apikey
 //   SITE_URL        (text, required)    where the app is published, e.g. https://name.github.io/einatan
-//   GEMINI_MODEL    (text, optional)    default "gemini-2.5-flash"; other models are tried if it is unavailable
+//   GEMINI_MODEL    (text, optional)    default "gemini-3.8-flash"; other models are tried if it is unavailable
 //
 // The worker builds the whole prompt itself from the app's data files, so it cannot be
 // used as a general-purpose Gemini proxy. It never parses large JSON (free-plan CPU limit):
@@ -75,7 +75,11 @@ async function siteText(env, path) {
 
 // Models to try in order: the configured one first, then stable fallbacks.
 function models(env) {
-  return [...new Set([env.GEMINI_MODEL || "gemini-2.5-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"])];
+  return [...new Set([
+    env.GEMINI_MODEL || "gemini-3.8-flash",
+    "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash", "gemini-flash-latest",
+    "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest",
+  ])];
 }
 
 // Calls Gemini, moving to the next model when one is unavailable (404 / 503) or busy (500).
