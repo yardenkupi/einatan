@@ -4,7 +4,7 @@
 // Settings (Worker > Settings > Variables and Secrets):
 //   GEMINI_API_KEY  (secret, required)  key from https://aistudio.google.com/apikey
 //   SITE_URL        (text, required)    where the app is published, e.g. https://name.github.io/einatan
-//   GEMINI_MODEL    (text, optional)    default "gemini-flash-latest"
+//   GEMINI_MODEL    (text, optional)    default "gemini-2.5-flash"; other models are tried if it is unavailable
 //
 // The worker builds the whole prompt itself from the app's data files, so it cannot be
 // used as a general-purpose Gemini proxy. It never parses large JSON (free-plan CPU limit):
@@ -73,20 +73,30 @@ async function siteText(env, path) {
   return res.text();
 }
 
-function geminiUrl(env, method) {
-  const model = env.GEMINI_MODEL || "gemini-flash-latest";
-  return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${method}`;
+// Models to try in order: the configured one first, then stable fallbacks.
+function models(env) {
+  return [...new Set([env.GEMINI_MODEL || "gemini-2.5-flash", "gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"])];
+}
+
+// Calls Gemini, moving to the next model when one is unavailable (404 / 503) or busy (500).
+async function callGemini(env, method, payload) {
+  let res = null;
+  for (const model of models(env)) {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify(payload),
+    });
+    if (![404, 500, 503].includes(res.status)) break;
+  }
+  return res;
 }
 
 async function pickEpisodes(env, query) {
   const index = await siteText(env, "index.txt");
-  const res = await fetch(geminiUrl(env, "generateContent"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-    body: JSON.stringify({
-      contents: [{ role: "user", parts: [{ text: PICK + index + "\nהשאלה של ההורה:\n" + query }] }],
-      generationConfig: { responseMimeType: "application/json", temperature: 0 },
-    }),
+  const res = await callGemini(env, "generateContent", {
+    contents: [{ role: "user", parts: [{ text: PICK + index + "\nהשאלה של ההורה:\n" + query }] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0 },
   });
   if (!res.ok) return { ids: [], status: res.status };
   const data = await res.json();
@@ -138,17 +148,14 @@ export default {
       "\n\n=== סיכומי פרקים רלוונטיים ===\n" + episodes.filter(Boolean).join("\n---\n");
     const userText = (age && !history.length ? `גיל הילד: ${age}\n` : "") + question;
 
-    const gemini = await fetch(geminiUrl(env, "streamGenerateContent") + "?alt=sse", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [...history, { role: "user", parts: [{ text: userText }] }],
-        generationConfig: { temperature: 0.6, maxOutputTokens: 8192 },
-      }),
+    const gemini = await callGemini(env, "streamGenerateContent?alt=sse", {
+      systemInstruction: { parts: [{ text: system }] },
+      contents: [...history, { role: "user", parts: [{ text: userText }] }],
+      generationConfig: { temperature: 0.6, maxOutputTokens: 8192 },
     });
     if (!gemini.ok) {
-      return reply(request, env, gemini.status === 429 ? 429 : 502, `gemini ${gemini.status}`);
+      const detail = (await gemini.text().catch(() => "")).slice(0, 300);
+      return reply(request, env, gemini.status === 429 ? 429 : 502, `gemini ${gemini.status} ${detail}`);
     }
     return new Response(gemini.body, {
       status: 200,
