@@ -91,12 +91,22 @@ async function siteText(env, path) {
   return res.text();
 }
 
-function gemini(env, model, method, payload) {
-  return fetch(`${API}${encodeURIComponent(model)}:${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-    body: JSON.stringify(payload),
-  });
+// Gives up (status 504) when Gemini has not started answering within waitMs; a started stream is never cut.
+async function gemini(env, model, method, payload, waitMs = 15000) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), waitMs);
+  try {
+    return await fetch(`${API}${encodeURIComponent(model)}:${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+      body: JSON.stringify(payload),
+      signal: ctl.signal,
+    });
+  } catch {
+    return new Response('{"error":{"message":"no answer in time"}}', { status: 504 });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // ---------- finding the episodes: embeddings, no answer-model quota ----------
@@ -166,6 +176,7 @@ async function streamAnswer(env, system, contents) {
       tried.push(`${model}:${res.status} ${reason}`.trim());
       failure = { status: res.status, detail };
       if (res.status === 429) coolDown(model, detail);
+      if (res.status >= 500) coolUntil.set(model, Date.now() + 120000); // overloaded: skip it for two minutes
       if (!(res.status === 400 && withThinking && /think/i.test(detail))) break; // else: retry without the thinking setting
     }
     if (failure.status === 401 || failure.status === 403) break; // a key problem: no other model will do better
