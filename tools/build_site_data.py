@@ -43,14 +43,19 @@ with open(app / "kb.json", "w", encoding="utf-8") as f:
 # Worker data: plain text, so the worker never parses large JSON.
 def clip(s, n):
     return s if len(s) <= n else s[:n] + "…"
-index = "\n".join(f"#{r['n']:03d} | {r['title']} | {clip(r['oneLine'].replace('**', ''), 200)}" for r in recs)
-(app / "index.txt").write_text(index + "\n", encoding="utf-8")
+def flat(s):
+    return re.sub(r"\s+", " ", s.replace("**", "")).strip()
+# One line per episode for the embeddings index (tools/make_embeddings.py): "NNN<TAB>text".
+embed = "\n".join(f"{r['n']}\t{r['title']}. {flat(r['oneLine'])} {clip(flat(r['key']), 600)}" for r in recs)
+(app / "embed.txt").write_text(embed + "\n", encoding="utf-8")
+(app / "index.txt").unlink(missing_ok=True)
 for old in (app / "ep").glob("*.txt"):
     old.unlink()
+# The prompt gets only the one-line summary and the key points of each episode (short = more questions per day).
 for r in recs:
-    text = (f"## #{r['n']:03d} · {r['label']} — \"{r['title']}\" (פורסם: {r['released']})\n"
-            f"בשורה אחת: {r['oneLine']}\n\nנקודות מפתח:\n{r['key']}\n\nמתוך הסיכום:\n{clip(r['body'], 6500)}\n")
+    text = (f"#{r['n']:03d} \"{r['title']}\"\n{r['oneLine'].replace('**', '')}\n{r['key'].replace('**', '')}\n")
     (app / "ep" / f"{r['n']:03d}.txt").write_text(text, encoding="utf-8")
-shutil.copyfile(principles, app / "principles.he.md")
-print(len(recs), "episodes; kb", (app / "kb.json").stat().st_size, "index", (app / "index.txt").stat().st_size,
+if principles.resolve() != (app / "principles.he.md").resolve():
+    shutil.copyfile(principles, app / "principles.he.md")
+print(len(recs), "episodes; kb", (app / "kb.json").stat().st_size, "embed", (app / "embed.txt").stat().st_size,
       "spotify missing", [r["n"] for r in recs if not r["spotify"]][:10])

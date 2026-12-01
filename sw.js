@@ -1,8 +1,8 @@
 // Offline support: keep the app and its data on the phone.
 // Pages and data: network first (fresh when online), cache when offline. Libraries and fonts: cache first.
-const CACHE = "einatan-v3";
+const CACHE = "einatan-v4";
 const SHELL = [
-  "./", "index.html", "config.js", "manifest.webmanifest", "kb.json", "principles.he.md",
+  "./", "index.html", "config.js", "manifest.webmanifest", "kb.json",
   "icon-192.png", "icon-512.png", "apple-touch-icon.png",
 ];
 

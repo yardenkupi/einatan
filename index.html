@@ -433,7 +433,7 @@ a.chip:hover { outline: 1px solid var(--accent); }
   }
   function errorCopy(code) {
     switch (code) {
-      case "rate_limited": return "יש כרגע יותר מדי שאלות (מגבלת השימוש של Gemini). נסו שוב בעוד דקה או שתיים.";
+      case "rate_limited": return "המכסה החינמית של ה־AI נגמרה לעכשיו, אז אלה הפרקים הכי רלוונטיים ונקודות המפתח שלהם. אפשר לנסות שוב מאוחר יותר.";
       case "offline": return "אין חיבור לאינטרנט, אז אני מציג את הפרקים הרלוונטיים בלבד.";
       case "blocked": return "Gemini לא הסכים לענות על הניסוח הזה. נסו לתאר את המצב במילים אחרות.";
       default: return "משהו השתבש בחיבור לשרת. אפשר לשלוח שוב.";
@@ -540,7 +540,13 @@ a.chip:hover { outline: 1px solid var(--accent); }
       const res = await fetch(WORKER + "/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, age: chat.age, history, eps: isFirst ? [] : chat.eps }),
+        // history: only the last turns, shortened (the server trims the same way); cand: word-search picks,
+        // used by the server only if its own episode search fails.
+        body: JSON.stringify({
+          question, age: chat.age, eps: isFirst ? [] : chat.eps,
+          history: history.slice(-6).map((t) => ({ role: t.role, content: t.content.slice(0, 1500) })),
+          cand: localRank(query).slice(0, 4).map((r) => r.n),
+        }),
         signal: ctl.signal,
       });
       if (!res.ok) throw { code: res.status === 429 ? "rate_limited" : "upstream" };
@@ -562,10 +568,10 @@ a.chip:hover { outline: 1px solid var(--accent); }
       if (e?.name === "AbortError") {
         if (partial) { chat.turns.push({ role: "assistant", content: partial, eps: chat.eps.slice() }); finishBot(view, partial, chat.eps, el("p", "note", "נעצר.")); saveChat(); }
         else { chat.turns.pop(); view.box.remove(); }
-      } else if (e instanceof TypeError && !partial) {
-        // The network failed before any answer: fall back to the episodes.
+      } else if ((e instanceof TypeError || e?.code === "rate_limited") && !partial) {
+        // No network, or no AI quota left today: fall back to the episodes.
         chat.turns.pop();
-        searchOnlyAnswer(view, localRank(query).slice(0, 3).map((r) => r.n), errorCopy("offline"));
+        searchOnlyAnswer(view, localRank(query).slice(0, 3).map((r) => r.n), errorCopy(e?.code === "rate_limited" ? "rate_limited" : "offline"));
       } else {
         if (partial) { chat.turns.push({ role: "assistant", content: partial, eps: chat.eps.slice() }); saveChat(); }
         else chat.turns.pop();

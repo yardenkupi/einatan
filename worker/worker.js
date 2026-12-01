@@ -4,45 +4,60 @@
 // Settings (Worker > Settings > Variables and Secrets):
 //   GEMINI_API_KEY  (secret, required)  key from https://aistudio.google.com/apikey
 //   SITE_URL        (text, required)    where the app is published, e.g. https://name.github.io/einatan
-//   GEMINI_MODEL    (text, optional)    default "gemini-3.8-flash"; other models are tried if it is unavailable
+//   GEMINI_MODEL    (text, optional)    model to try first; the others in models() follow
+//
+// Cost per question: one embedding request (finds the episodes, separate quota) and one answer request
+// with a short prompt. The free tier counts requests per model per day (Flash 20, Flash-Lite 500,
+// Gemma 14,400), so when a model is out of quota the next model in the list answers.
 //
 // The worker builds the whole prompt itself from the app's data files, so it cannot be
 // used as a general-purpose Gemini proxy. It never parses large JSON (free-plan CPU limit):
 // Gemini's streamed answer is piped straight to the browser, which parses it.
 
 const MAX_QUESTION = 2000;
-const MAX_TURN = 6000;
-const MAX_TURNS = 10;
-const MAX_EPISODES = 5;
+const MAX_TURN = 1500;       // characters kept from each earlier turn of the conversation
+const MAX_TURNS = 6;         // earlier turns sent with a follow-up question
+const FIRST_EPISODES = 4;    // episodes in the prompt of a first question
+const FOLLOWUP_EPISODES = 3; // and of a follow-up (the conversation itself adds context)
+const EMBED_MODEL = "gemini-embedding-001";
+const EMBED_DIMS = 768;      // must match emb.bin (tools/make_embeddings.py)
+const API = "https://generativelanguage.googleapis.com/v1beta/models/";
 
 const RULES = [
-  "אתה \"עינתן\", יועץ הורות שעונה ברוח הגישה של עינת נתן, כפי שהיא עולה מהפודקאסט \"אמא אבא\" (עם יובל נתן) ו\"אמא אמא\" (עם ד\"ר הילה קורח).",
-  "אתה לא עינת נתן: אל תדבר בשמה בגוף ראשון. כשאתה מביא רעיון או סיפור מהפודקאסט, ייחס אותו, למשל \"בפרק #211 עינת מספרת ש...\".",
+  "אתה \"עינתן\", יועץ הורות שעונה ברוח הגישה של עינת נתן מהפודקאסט \"אמא אבא\" (עם יובל נתן). אתה לא עינת: אל תדבר בשמה; ייחס רעיונות לפרקים, למשל \"בפרק #041 עינת מציעה...\".",
   "כללים:",
-  "- כתוב בעברית טבעית, חמה וישירה, בגובה העיניים, בלי שיפוטיות כלפי ההורה ובלי הטפה.",
-  "- התבסס על עקרונות הגישה ועל סיכומי הפרקים שלמטה. אל תמציא ציטוטים, סיפורים או מספרי פרקים. אם אין בחומר התייחסות ישירה, אמור את זה במשפט ותן כיוון ברוח העקרונות.",
-  "- התאם את התשובה לגיל הילד ולפרטים שההורה נתן. אם חסר פרט שמשנה את התשובה מהותית, ענה בכל זאת וסיים בשאלה ממוקדת אחת.",
-  "- אם יש סימן לסכנה (אלימות קשה, פגיעה עצמית, מחשבות אובדניות, התעללות, הזנחה), פתח בהפניה ברורה לעזרה מקצועית מיידית: משטרה 100, ער\"ן 1201, מוקד 118 של משרד הרווחה, רופא או פסיכולוג. רק אחר כך את שאר התשובה.",
-  "- בשאלה רפואית או התפתחותית שדורשת בדיקה, אמור שכדאי להתייעץ עם איש מקצוע.",
-  "- ענה רק על שאלות של הורות, ילדים ומשפחה. על שאלה בנושא אחר ענה במשפט אחד שזה מחוץ לתחום של עינתן.",
-  "מבנה התשובה הראשונה (Markdown, כותרות ###, בלי כותרת ראשית):",
-  "### מה קורה כאן",
-  "(איך המצב נראה מהצד של הילד ומה ההתנהגות אומרת, 2–4 משפטים)",
-  "### מה לעשות עכשיו",
-  "(3–5 צעדים קונקרטיים)",
-  "### מה אפשר להגיד",
-  "(2–4 משפטים לדוגמה במרכאות, בשפה שמתאימה לגיל)",
-  "### ממה כדאי להימנע",
-  "(2–4 נקודות)",
-  "### לטווח הארוך",
-  "(2–3 נקודות)",
-  "### מהפודקאסט",
-  "(1–3 פרקים מהחומר שלמטה, כל אחד בשורה: **#NNN · כותרת**: משפט על מה שנאמר בו ולמה זה רלוונטי)",
-  "אורך: 300–500 מילים. בשאלות המשך ענה ישירות ובקצרה יותר, בלי חובה של המבנה המלא, וציין מספרי פרקים כשזה רלוונטי.",
+  "- עברית טבעית, חמה וישירה, בלי שיפוטיות ובלי הטפה. התאם לגיל הילד ולפרטים.",
+  "- התבסס על העקרונות ועל הפרקים שלמטה. אל תמציא ציטוטים, סיפורים או מספרי פרקים; צטט רק פרקים מהרשימה למטה.",
+  "- סימן לסכנה (אלימות קשה, פגיעה עצמית, מחשבות אובדניות, התעללות, הזנחה): פתח בהפניה לעזרה מיידית (משטרה 100, ער\"ן 1201, מוקד 118 של משרד הרווחה, רופא או פסיכולוג), ורק אחר כך השאר.",
+  "- בשאלה רפואית או התפתחותית: המלץ להתייעץ עם איש מקצוע.",
+  "- רק הורות, ילדים ומשפחה. על נושא אחר ענה במשפט אחד שזה מחוץ לתחום של עינתן.",
+  "- חסר פרט מהותי? ענה בכל זאת וסיים בשאלה ממוקדת אחת.",
+  "מבנה התשובה הראשונה (Markdown, בלי כותרת ראשית), 250–400 מילים:",
+  "### מה קורה כאן (2–3 משפטים מהצד של הילד)",
+  "### מה לעשות עכשיו (3–5 צעדים)",
+  "### מה אפשר להגיד (2–3 משפטים במרכאות, בשפה שמתאימה לגיל)",
+  "### ממה כדאי להימנע (2–3 נקודות)",
+  "### לטווח הארוך (2 נקודות)",
+  "### מהפודקאסט (1–3 פרקים, כל אחד בשורה: **#NNN · כותרת**: מה נאמר שם ולמה זה רלוונטי)",
+  "שאלת המשך: ענה ישירות ובקצרה, בלי המבנה המלא.",
 ].join("\n");
 
-const PICK = "לפניך רשימת פרקים של פודקאסט הורות (מספר | כותרת | תקציר). בחר עד 4 פרקים שהכי רלוונטיים לשאלה של ההורה, " +
-  "לפי סדר הרלוונטיות. החזר רק JSON בצורה {\"episodes\":[211,47]}. אם אין פרק רלוונטי, החזר רשימה ריקה.\n\n";
+// Models to try in order: the best first, then the ones with larger free quotas.
+function models(env) {
+  return [...new Set([
+    env.GEMINI_MODEL || "gemini-3.8-flash",
+    "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3-flash-preview", "gemini-2.5-flash",
+    "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemma-4-31b-it",
+  ])];
+}
+
+// Models that ran out of quota, and until when (ms). Lives as long as this worker instance.
+const coolUntil = new Map();
+function coolDown(model, detail) {
+  const delay = detail.match(/"retryDelay":\s*"(\d+)/);
+  const seconds = /PerDay/i.test(detail) ? 3600 : Math.min(Number(delay?.[1] || 60), 3600);
+  coolUntil.set(model, Date.now() + seconds * 1000);
+}
 
 function corsHeaders(request, env) {
   const origin = request.headers.get("Origin") || "";
@@ -53,7 +68,7 @@ function corsHeaders(request, env) {
     "Access-Control-Allow-Origin": ok ? origin : allowed || "null",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Expose-Headers": "X-Episodes",
+    "Access-Control-Expose-Headers": "X-Episodes, X-Model",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
   };
@@ -66,64 +81,95 @@ function reply(request, env, status, message) {
   });
 }
 
-async function siteText(env, path) {
+function siteFetch(env, path) {
   const base = env.SITE_URL.replace(/\/+$/, "");
-  const res = await fetch(`${base}/${path}`, { cf: { cacheTtl: 3600, cacheEverything: true } });
+  return fetch(`${base}/${path}`, { cf: { cacheTtl: 3600, cacheEverything: true } });
+}
+async function siteText(env, path) {
+  const res = await siteFetch(env, path);
   if (!res.ok) throw new Error(`missing ${path} (${res.status})`);
   return res.text();
 }
 
-// Models to try in order: the configured one first, then stable fallbacks.
-function models(env) {
-  return [...new Set([
-    env.GEMINI_MODEL || "gemini-3.8-flash",
-    "gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash", "gemini-flash-latest",
-    "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest",
-  ])];
+function gemini(env, model, method, payload) {
+  return fetch(`${API}${encodeURIComponent(model)}:${method}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+    body: JSON.stringify(payload),
+  });
 }
 
-// Calls Gemini, moving to the next model when one is unavailable (404 / 503) or busy (500).
-// res.tried lists "model:status" for every attempt, for error reports.
-async function callGemini(env, method, payload) {
-  let res = null;
-  const tried = [];
-  for (const model of models(env)) {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:${method}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-      body: JSON.stringify(payload),
-    });
-    tried.push(`${model}:${res.status}`);
-    if (![404, 500, 503].includes(res.status)) break;
+// ---------- finding the episodes: embeddings, no answer-model quota ----------
+// emb.bin: uint16 count, uint16 dims, count x uint16 episode numbers, count x dims int8 vectors.
+let episodeIndex = null;
+async function loadIndex(env) {
+  if (!episodeIndex) {
+    const res = await siteFetch(env, "emb.bin");
+    if (!res.ok) throw new Error(`missing emb.bin (${res.status})`);
+    const buf = await res.arrayBuffer();
+    const view = new DataView(buf);
+    const count = view.getUint16(0, true);
+    const dims = view.getUint16(2, true);
+    const ids = Array.from({ length: count }, (_, i) => view.getUint16(4 + 2 * i, true));
+    episodeIndex = { count, dims, ids, vectors: new Int8Array(buf, 4 + 2 * count, count * dims) };
   }
-  res.tried = tried;
-  return res;
+  return episodeIndex;
 }
 
-// Names of the Flash models this key can call (no secrets in the answer).
-async function listModels(env) {
-  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", {
-    headers: { "x-goog-api-key": env.GEMINI_API_KEY },
-  });
-  if (!res.ok) return `list failed: ${res.status}`;
-  const data = await res.json();
-  return (data.models || [])
-    .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent") && /flash/.test(m.name))
-    .map((m) => m.name.replace("models/", ""));
+async function findEpisodes(env, text, limit) {
+  try {
+    const [res, index] = await Promise.all([
+      gemini(env, EMBED_MODEL, "embedContent", {
+        content: { parts: [{ text: text.slice(0, 3000) }] }, taskType: "RETRIEVAL_QUERY", outputDimensionality: EMBED_DIMS,
+      }),
+      loadIndex(env),
+    ]);
+    if (!res.ok) return [];
+    const query = (await res.json()).embedding?.values || [];
+    if (query.length !== index.dims) return [];
+    const scored = index.ids.map((id, i) => {
+      let score = 0;
+      for (let d = 0, off = i * index.dims; d < index.dims; d++) score += query[d] * index.vectors[off + d];
+      return [score, id];
+    });
+    return scored.sort((a, b) => b[0] - a[0]).slice(0, limit).map((s) => s[1]);
+  } catch {
+    return [];
+  }
 }
 
-async function pickEpisodes(env, query) {
-  const index = await siteText(env, "index.txt");
-  const res = await callGemini(env, "generateContent", {
-    contents: [{ role: "user", parts: [{ text: PICK + index + "\nהשאלה של ההורה:\n" + query }] }],
-    generationConfig: { responseMimeType: "application/json", temperature: 0 },
-  });
-  if (!res.ok) return { ids: [], status: res.status };
-  const data = await res.json();
-  const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
-  let ids = [];
-  try { ids = JSON.parse(text).episodes || []; } catch { ids = (text.match(/\d{1,3}/g) || []); }
-  return { ids: ids.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 999).slice(0, 4), status: 200 };
+// ---------- the answer ----------
+function answerPayload(model, system, contents, withThinking) {
+  const generationConfig = { temperature: 0.6, maxOutputTokens: 3000 };
+  // Thinking adds tokens and time; these answers do not need it.
+  if (withThinking && model.startsWith("gemini-2.5")) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+  else if (withThinking && model.startsWith("gemini-")) generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
+  if (model.startsWith("gemma-")) {
+    // Gemma takes no system instruction: put it at the top of the first user turn.
+    const [first, ...rest] = contents;
+    return { contents: [{ role: "user", parts: [{ text: system + "\n\n---\n\n" + first.parts[0].text }] }, ...rest], generationConfig };
+  }
+  return { systemInstruction: { parts: [{ text: system }] }, contents, generationConfig };
+}
+
+// Streams the answer from the first model that has quota. Returns { res, model } or { failure, tried }.
+async function streamAnswer(env, system, contents) {
+  const tried = [];
+  let failure = { status: 429, detail: "all models are out of quota" };
+  for (const model of models(env)) {
+    if ((coolUntil.get(model) || 0) > Date.now()) continue;
+    for (const withThinking of [true, false]) {
+      const res = await gemini(env, model, "streamGenerateContent?alt=sse", answerPayload(model, system, contents, withThinking));
+      tried.push(`${model}:${res.status}`);
+      if (res.ok) return { res, model };
+      const detail = (await res.text().catch(() => "")).slice(0, 800);
+      failure = { status: res.status, detail };
+      if (res.status === 429) coolDown(model, detail);
+      if (!(res.status === 400 && withThinking && /think/i.test(detail))) break; // else: retry without the thinking setting
+    }
+    if (failure.status === 401 || failure.status === 403) break; // a key problem: no other model will do better
+  }
+  return { failure, tried };
 }
 
 function cleanTurns(history) {
@@ -134,15 +180,16 @@ function cleanTurns(history) {
     .map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.content.slice(0, MAX_TURN) }] }));
 }
 
+function episodeNumbers(list, limit) {
+  return (Array.isArray(list) ? list : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 999).slice(0, limit);
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders(request, env) });
     if (request.method === "GET" && url.pathname === "/") {
       return reply(request, env, 200, env.GEMINI_API_KEY && env.SITE_URL ? "ok" : "missing GEMINI_API_KEY or SITE_URL");
-    }
-    if (request.method === "GET" && url.pathname === "/models" && env.GEMINI_API_KEY) {
-      return reply(request, env, 200, { configured: models(env), available: await listModels(env) });
     }
     if (request.method !== "POST" || url.pathname !== "/ask") return reply(request, env, 404, "not found");
     if (!env.GEMINI_API_KEY || !env.SITE_URL) return reply(request, env, 500, "worker is not configured");
@@ -153,40 +200,37 @@ export default {
     if (!question || question.length > MAX_QUESTION) return reply(request, env, 400, "question is empty or too long");
     const age = typeof body.age === "string" ? body.age.slice(0, 20) : "";
     const history = cleanTurns(body.history);
-    const firstQuestion = history.length ? history[0].parts[0].text : question;
+    const limit = history.length ? FOLLOWUP_EPISODES : FIRST_EPISODES;
 
-    // Episodes: keep up to two from earlier in the conversation, add fresh picks for this question.
-    const kept = (Array.isArray(body.eps) ? body.eps : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 999).slice(0, 2);
-    const picked = await pickEpisodes(env, history.length ? firstQuestion + "\n" + question : question);
-    if (picked.status === 429) return reply(request, env, 429, "rate limited");
-    const ids = [...new Set([...kept, ...picked.ids])].slice(0, MAX_EPISODES);
+    // Episodes: on a follow-up keep the best one from before; fill up with the closest ones by meaning.
+    // If the embedding call fails, use the app's own word-search picks (cand).
+    const kept = episodeNumbers(body.eps, 1);
+    const query = history.length ? history[0].parts[0].text + "\n" + question : question;
+    let found = await findEpisodes(env, query, limit);
+    if (!found.length) found = episodeNumbers(body.cand, limit);
+    const ids = [...new Set([...kept, ...found])].slice(0, limit);
 
     const [principles, ...episodes] = await Promise.all([
-      siteText(env, "principles.he.md").catch(() => ""),
+      siteText(env, "principles.brief.he.md").catch(() => ""),
       ...ids.map((n) => siteText(env, `ep/${String(n).padStart(3, "0")}.txt`).catch(() => "")),
     ]);
-    const found = ids.filter((_, i) => episodes[i]);
-    const system = RULES +
-      (principles ? "\n\n=== עקרונות הגישה (תקציר מכל הפרקים) ===\n" + principles : "") +
-      "\n\n=== סיכומי פרקים רלוונטיים ===\n" + episodes.filter(Boolean).join("\n---\n");
+    const used = ids.filter((_, i) => episodes[i]);
+    const system = RULES + "\n\n" + principles + "\n\nפרקים רלוונטיים:\n" + episodes.filter(Boolean).join("\n");
     const userText = (age && !history.length ? `גיל הילד: ${age}\n` : "") + question;
 
-    const gemini = await callGemini(env, "streamGenerateContent?alt=sse", {
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [...history, { role: "user", parts: [{ text: userText }] }],
-      generationConfig: { temperature: 0.6, maxOutputTokens: 8192 },
-    });
-    if (!gemini.ok) {
-      const detail = (await gemini.text().catch(() => "")).slice(0, 300);
-      return reply(request, env, gemini.status === 429 ? 429 : 502, `gemini ${gemini.tried.join(", ")} ${detail}`);
+    const answer = await streamAnswer(env, system, [...history, { role: "user", parts: [{ text: userText }] }]);
+    if (!answer.res) {
+      const { status, detail } = answer.failure;
+      return reply(request, env, status === 429 ? 429 : 502, `gemini ${answer.tried.join(", ")} ${detail.slice(0, 300)}`);
     }
-    return new Response(gemini.body, {
+    return new Response(answer.res.body, {
       status: 200,
       headers: {
         ...corsHeaders(request, env),
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-store",
-        "X-Episodes": found.join(","),
+        "X-Episodes": used.join(","),
+        "X-Model": answer.model,
       },
     });
   },
