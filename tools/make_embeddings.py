@@ -20,9 +20,8 @@
 # An episode has several vectors (its pieces in embed.txt).
 import json, math, pathlib, struct, sys, time, urllib.error, urllib.request
 
-BATCH = 50      # pieces per request (the route's maximum)
-
 app, worker = pathlib.Path(sys.argv[1]), sys.argv[2].rstrip("/")
+BATCH = int(sys.argv[3]) if len(sys.argv) > 3 else 50  # pieces per request (at most the route's maximum)
 lines = [l for l in (app / "embed.txt").read_text(encoding="utf-8").splitlines() if l.strip()]
 ids = [int(l.split("\t", 1)[0]) for l in lines]
 vectors = []
