@@ -68,7 +68,7 @@ function corsHeaders(request, env) {
     "Access-Control-Allow-Origin": ok ? origin : allowed || "null",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
-    "Access-Control-Expose-Headers": "X-Episodes, X-Model",
+    "Access-Control-Expose-Headers": "X-Episodes, X-Model, X-Tried",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
   };
@@ -160,9 +160,10 @@ async function streamAnswer(env, system, contents) {
     if ((coolUntil.get(model) || 0) > Date.now()) continue;
     for (const withThinking of [true, false]) {
       const res = await gemini(env, model, "streamGenerateContent?alt=sse", answerPayload(model, system, contents, withThinking));
-      tried.push(`${model}:${res.status}`);
-      if (res.ok) return { res, model };
+      if (res.ok) return { res, model, tried };
       const detail = (await res.text().catch(() => "")).slice(0, 800);
+      const reason = (detail.match(/"message":\s*"([^"]{0,90})/)?.[1] || "").replace(/[^\x20-\x7e]/g, "");
+      tried.push(`${model}:${res.status} ${reason}`.trim());
       failure = { status: res.status, detail };
       if (res.status === 429) coolDown(model, detail);
       if (!(res.status === 400 && withThinking && /think/i.test(detail))) break; // else: retry without the thinking setting
@@ -231,6 +232,7 @@ export default {
         "Cache-Control": "no-store",
         "X-Episodes": used.join(","),
         "X-Model": answer.model,
+        "X-Tried": answer.tried.join(" | ").slice(0, 600), // models that failed before this one, for debugging
       },
     });
   },
