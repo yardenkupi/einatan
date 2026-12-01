@@ -5,10 +5,11 @@
 //   GEMINI_API_KEY  (secret, required)  key from https://aistudio.google.com/apikey
 //   SITE_URL        (text, required)    where the app is published, e.g. https://name.github.io/einatan
 //   GEMINI_MODEL    (text, optional)    model to try first; the others in models() follow
+//   AI              (Workers AI binding) finds the episodes; without it the app's word search picks them
 //
-// Cost per question: one embedding request (finds the episodes, separate quota) and one answer request
-// with a short prompt. The free tier counts requests per model per day (Flash 20, Flash-Lite 500,
-// Gemma 14,400), so when a model is out of quota the next model in the list answers.
+// Cost per question: one Workers AI embedding (Cloudflare's free daily allowance, no Gemini quota) to find
+// the episodes, and one Gemini request with a short prompt. Gemini's free tier counts requests per model
+// per day (Flash 20, Flash-Lite 500, Gemma 14,400), so when a model is out of quota the next one answers.
 //
 // The worker builds the whole prompt itself from the app's data files, so it cannot be
 // used as a general-purpose Gemini proxy. It never parses large JSON (free-plan CPU limit):
@@ -19,8 +20,10 @@ const MAX_TURN = 1500;       // characters kept from each earlier turn of the co
 const MAX_TURNS = 6;         // earlier turns sent with a follow-up question
 const FIRST_EPISODES = 4;    // episodes in the prompt of a first question
 const FOLLOWUP_EPISODES = 3; // and of a follow-up (the conversation itself adds context)
-const EMBED_MODEL = "gemini-embedding-001";
-const EMBED_DIMS = 512;      // must match emb.bin (tools/make_embeddings.py)
+const EMBED_MODEL = "@cf/google/embeddinggemma-300m"; // multilingual, on Cloudflare Workers AI
+const EMBED_DIMS = 256;      // the first 256 of its 768 dimensions (it is trained for that); must match emb.bin
+const QUERY_PROMPT = "task: search result | query: ";
+const DOC_PROMPT = "title: none | text: "; // for the episode pieces (tools/make_embeddings.py)
 const API = "https://generativelanguage.googleapis.com/v1beta/models/";
 
 const RULES = [
@@ -82,7 +85,7 @@ function reply(request, env, status, message) {
 }
 
 // Site files are cached for an hour; bump DATA_VERSION when the data files change so the new ones are used at once.
-const DATA_VERSION = "2";
+const DATA_VERSION = "3";
 function siteFetch(env, path) {
   const base = env.SITE_URL.replace(/\/+$/, "");
   return fetch(`${base}/${path}?v=${DATA_VERSION}`, { cf: { cacheTtl: 3600, cacheEverything: true } });
@@ -111,7 +114,12 @@ async function gemini(env, model, method, payload, waitMs = 15000) {
   }
 }
 
-// ---------- finding the episodes: embeddings, no answer-model quota ----------
+// ---------- finding the episodes: embeddings on Workers AI, no Gemini quota ----------
+async function embed(env, texts) {
+  const out = await env.AI.run(EMBED_MODEL, { text: texts });
+  return (out?.data || []).map((v) => v.slice(0, EMBED_DIMS));
+}
+
 // emb.bin: uint16 count, uint16 dims, count x uint16 episode numbers, count x dims int8 vectors.
 // Each vector is one piece of an episode (a section or a key point); an episode has several.
 let episodeIndex = null;
@@ -132,15 +140,10 @@ async function loadIndex(env) {
 }
 
 async function findEpisodes(env, text, limit) {
+  if (!env.AI) return [];
   try {
-    const [res, index] = await Promise.all([
-      gemini(env, EMBED_MODEL, "embedContent", {
-        content: { parts: [{ text: text.slice(0, 3000) }] }, taskType: "RETRIEVAL_QUERY", outputDimensionality: EMBED_DIMS,
-      }),
-      loadIndex(env),
-    ]);
-    if (!res.ok) return [];
-    const query = (await res.json()).embedding?.values || [];
+    const [vectors, index] = await Promise.all([embed(env, [QUERY_PROMPT + text.slice(0, 2000)]), loadIndex(env)]);
+    const query = vectors[0] || [];
     if (query.length !== index.dims) return [];
     // An episode scores as its best-matching piece.
     const best = new Map();

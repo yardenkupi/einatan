@@ -6,10 +6,11 @@
 ## איך זה בנוי
 - `index.html`: האפליקציה (אפשר להתקין אותה למסך הבית, ועובדת גם בלי אינטרנט במצב חיפוש פרקים).
 - `kb.json`: סיכומי הפרקים. `ep/NNN.txt`, `principles.brief.he.md`: החומר הקצר שהשרת שולח ל־Gemini. `principles.he.md`: העקרונות המלאים.
-- `emb.bin`: וקטורי משמעות (embeddings) של הפרקים, שבעזרתם השרת מוצא את הפרקים המתאימים לשאלה. נבנה מ־`embed.txt` עם `tools/make_embeddings.py`.
+- `emb.bin`: וקטורי משמעות (embeddings) של כל סעיף ונקודת מפתח בכל פרק, שבעזרתם השרת מוצא את הפרקים המתאימים לשאלה. נבנה מ־`embed.txt` עם `tools/make_embeddings.py`, במודל EmbeddingGemma של Cloudflare Workers AI.
 
 ## מכסה חינמית
-כל שאלה היא בקשת embedding אחת (מכסה נפרדת, 1,000 ביום) ובקשת תשובה אחת עם פרומפט קצר.
+כל שאלה היא חיפוש פרקים אחד ב־Workers AI של Cloudflare (מכסה יומית חינמית נפרדת, בלי Gemini) ובקשת תשובה אחת ל־Gemini עם פרומפט קצר.
+ל־Worker צריך binding של Workers AI בשם `AI` (בלעדיו האפליקציה בוחרת פרקים בחיפוש מילים).
 המכסה החינמית של Gemini נספרת לכל מודל בנפרד (Flash: 20 בקשות ביום, Flash-Lite: 500, Gemma: 14,400),
 אז כשמודל אחד מגיע למכסה, הבא ברשימה (`models()` ב־`worker/worker.js`) עונה. אם כולם נגמרו, האפליקציה מציגה את הפרקים הרלוונטיים בלי AI.
 - `worker/worker.js`: שרת קטן ב־Cloudflare Workers שמחזיק את מפתח Gemini ובונה את הבקשה.
