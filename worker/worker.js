@@ -20,10 +20,8 @@ const MAX_TURN = 1500;       // characters kept from each earlier turn of the co
 const MAX_TURNS = 6;         // earlier turns sent with a follow-up question
 const FIRST_EPISODES = 4;    // episodes in the prompt of a first question
 const FOLLOWUP_EPISODES = 3; // and of a follow-up (the conversation itself adds context)
-const EMBED_MODEL = "@cf/google/embeddinggemma-300m"; // multilingual, on Cloudflare Workers AI
-const EMBED_DIMS = 256;      // the first 256 of its 768 dimensions (it is trained for that); must match emb.bin
-const QUERY_PROMPT = "task: search result | query: ";
-const DOC_PROMPT = "title: none | text: "; // for the episode pieces (tools/make_embeddings.py)
+const EMBED_MODEL = "@cf/baai/bge-m3"; // multilingual (good Hebrew), on Cloudflare Workers AI
+const EMBED_DIMS = 1024;     // the model's vector size; must match emb.bin (tools/make_embeddings.py)
 const API = "https://generativelanguage.googleapis.com/v1beta/models/";
 
 const RULES = [
@@ -85,7 +83,7 @@ function reply(request, env, status, message) {
 }
 
 // Site files are cached for an hour; bump DATA_VERSION when the data files change so the new ones are used at once.
-const DATA_VERSION = "3";
+const DATA_VERSION = "4";
 function siteFetch(env, path) {
   const base = env.SITE_URL.replace(/\/+$/, "");
   return fetch(`${base}/${path}?v=${DATA_VERSION}`, { cf: { cacheTtl: 3600, cacheEverything: true } });
@@ -117,10 +115,11 @@ async function gemini(env, model, method, payload, waitMs = 15000) {
 // ---------- finding the episodes: embeddings on Workers AI, no Gemini quota ----------
 async function embed(env, texts) {
   const out = await env.AI.run(EMBED_MODEL, { text: texts });
-  return (out?.data || []).map((v) => v.slice(0, EMBED_DIMS));
+  return out?.data || [];
 }
 
-// emb.bin: uint16 count, uint16 dims, count x uint16 episode numbers, count x dims int8 vectors.
+// emb.bin (see tools/make_embeddings.py): uint16 count, dims, model dims, 0; count x uint16 episode numbers,
+// padded to 4 bytes; dims x model-dims float32 projection; count x dims int8 projected vectors.
 // Each vector is one piece of an episode (a section or a key point); an episode has several.
 let episodeIndex = null;
 async function loadIndex(env) {
@@ -131,20 +130,31 @@ async function loadIndex(env) {
     const view = new DataView(buf);
     const count = view.getUint16(0, true);
     const dims = view.getUint16(2, true);
-    const ids = Array.from({ length: count }, (_, i) => view.getUint16(4 + 2 * i, true));
-    const index = { count, dims, ids, vectors: new Int8Array(buf, 4 + 2 * count, count * dims) };
-    if (dims !== EMBED_DIMS) return index; // an older file: use it for nothing, and do not keep it
-    episodeIndex = index;
+    const modelDims = view.getUint16(4, true);
+    if (modelDims !== EMBED_DIMS) throw new Error("emb.bin was built for another model");
+    const ids = Array.from({ length: count }, (_, i) => view.getUint16(8 + 2 * i, true));
+    const projectionAt = (8 + 2 * count + 3) & ~3;
+    const projection = new Float32Array(buf, projectionAt, dims * modelDims);
+    const vectors = new Int8Array(buf, projectionAt + 4 * dims * modelDims, count * dims);
+    episodeIndex = { count, dims, modelDims, ids, projection, vectors };
   }
   return episodeIndex;
 }
 
+// The episodes closest in meaning to the text, best first (empty when the search is unavailable).
 async function findEpisodes(env, text, limit) {
   if (!env.AI) return [];
   try {
-    const [vectors, index] = await Promise.all([embed(env, [QUERY_PROMPT + text.slice(0, 2000)]), loadIndex(env)]);
-    const query = vectors[0] || [];
-    if (query.length !== index.dims) return [];
+    const [vectors, index] = await Promise.all([embed(env, [text.slice(0, 2000)]), loadIndex(env)]);
+    const raw = vectors[0] || [];
+    if (raw.length !== index.modelDims) return [];
+    // Project the question on the index's main directions (keeps the CPU time within the free plan).
+    const query = new Float32Array(index.dims);
+    for (let j = 0; j < index.dims; j++) {
+      let sum = 0;
+      for (let d = 0, off = j * index.modelDims; d < index.modelDims; d++) sum += index.projection[off + d] * raw[d];
+      query[j] = sum;
+    }
     // An episode scores as its best-matching piece.
     const best = new Map();
     for (let i = 0; i < index.count; i++) {
@@ -157,6 +167,14 @@ async function findEpisodes(env, text, limit) {
   } catch {
     return [];
   }
+}
+
+// Episodes found by meaning and by the app's word search; ones that both find rank first.
+function blend(byMeaning, byWords) {
+  const score = new Map();
+  byMeaning.forEach((n, i) => score.set(n, (score.get(n) || 0) + 1 / (i + 3)));
+  byWords.forEach((n, i) => score.set(n, (score.get(n) || 0) + 0.8 / (i + 3)));
+  return [...score].sort((a, b) => b[1] - a[1]).map((s) => s[0]);
 }
 
 // ---------- the answer ----------
@@ -225,12 +243,11 @@ export default {
     const history = cleanTurns(body.history);
     const limit = history.length ? FOLLOWUP_EPISODES : FIRST_EPISODES;
 
-    // Episodes: on a follow-up keep the best one from before; fill up with the closest ones by meaning.
-    // If the embedding call fails, use the app's own word-search picks (cand).
+    // Episodes: on a follow-up keep the best one from before; fill up with the ones found by meaning,
+    // blended with the app's own word-search picks (cand).
     const kept = episodeNumbers(body.eps, 1);
     const query = history.length ? history[0].parts[0].text + "\n" + question : question;
-    let found = await findEpisodes(env, query, limit);
-    if (!found.length) found = episodeNumbers(body.cand, limit);
+    const found = blend(await findEpisodes(env, query, 10), episodeNumbers(body.cand, 6));
     const ids = [...new Set([...kept, ...found])].slice(0, limit);
 
     const [principles, ...episodes] = await Promise.all([

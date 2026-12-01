@@ -541,11 +541,11 @@ a.chip:hover { outline: 1px solid var(--accent); }
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // history: only the last turns, shortened (the server trims the same way); cand: word-search picks,
-        // used by the server only if its own episode search fails.
+        // which the server blends with its search by meaning.
         body: JSON.stringify({
           question, age: chat.age, eps: isFirst ? [] : chat.eps,
           history: history.slice(-6).map((t) => ({ role: t.role, content: t.content.slice(0, 1500) })),
-          cand: localRank(query).slice(0, 4).map((r) => r.n),
+          cand: localRank(query).slice(0, 6).map((r) => r.n),
         }),
         signal: ctl.signal,
       });
