@@ -8,6 +8,9 @@
 - `kb.json`: סיכומי הפרקים. `ep/NNN.txt`, `principles.brief.he.md`: החומר הקצר שהשרת שולח ל־Gemini. `principles.he.md`: העקרונות המלאים.
 - `emb.bin`: וקטורי משמעות (embeddings) של כל סעיף ונקודת מפתח בכל פרק, שבעזרתם השרת מוצא את הפרקים המתאימים לשאלה. נבנה מ־`embed.txt` עם `tools/make_embeddings.py`, במודל bge-m3 של Cloudflare Workers AI. השרת משלב אותו עם חיפוש המילים של האפליקציה.
 
+## יומן שאלות
+כל שאלה נרשמת ב־Cloudflare: Workers & Pages ← einatan ← Logs (מחפשים `question`), עם השעה, המקום, המכשיר, גיל הילד, הפרקים והמודל. Cloudflare שומר את היומן 3 ימים.
+
 ## מכסה חינמית
 כל שאלה היא חיפוש פרקים אחד ב־Workers AI של Cloudflare (מכסה יומית חינמית נפרדת, בלי Gemini) ובקשת תשובה אחת ל־Gemini עם פרומפט קצר.
 ל־Worker צריך binding של Workers AI בשם `AI` (בלעדיו האפליקציה בוחרת פרקים בחיפוש מילים).

@@ -259,6 +259,11 @@ export default {
     const userText = (age && !history.length ? `גיל הילד: ${age}\n` : "") + question;
 
     const answer = await streamAnswer(env, system, [...history, { role: "user", parts: [{ text: userText }] }]);
+    // Question log for the app's owner: Cloudflare Workers Logs keeps it for 3 days (the app says so).
+    console.log({
+      event: "question", question, age, followUp: history.length > 0, episodes: used.join(","),
+      model: answer.model || "", status: answer.res ? 200 : answer.failure.status,
+    });
     if (!answer.res) {
       const { status, detail } = answer.failure;
       return reply(request, env, status === 429 ? 429 : 502, `gemini ${answer.tried.join(", ")} ${detail.slice(0, 300)}`);
