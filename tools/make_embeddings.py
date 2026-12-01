@@ -5,10 +5,11 @@
 #
 # emb.bin layout (little endian): uint16 count, uint16 dims, count x uint16 episode numbers,
 # count x dims int8 vectors (unit vectors times one global scale, so dot products keep their order).
+# An episode has several vectors (its pieces in embed.txt).
 import json, math, pathlib, struct, sys, time, urllib.error, urllib.request
 
-BATCH = 25      # documents per request; the free embedding quota is 30K tokens per minute
-PAUSE = 65      # seconds between requests
+BATCH = 100     # pieces per request (the route's maximum); the free embedding quota is 30K tokens per minute
+PAUSE = 25      # seconds between requests
 
 app, worker = pathlib.Path(sys.argv[1]), sys.argv[2].rstrip("/")
 lines = [l for l in (app / "embed.txt").read_text(encoding="utf-8").splitlines() if l.strip()]

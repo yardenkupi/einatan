@@ -20,7 +20,7 @@ const MAX_TURNS = 6;         // earlier turns sent with a follow-up question
 const FIRST_EPISODES = 4;    // episodes in the prompt of a first question
 const FOLLOWUP_EPISODES = 3; // and of a follow-up (the conversation itself adds context)
 const EMBED_MODEL = "gemini-embedding-001";
-const EMBED_DIMS = 768;      // must match emb.bin (tools/make_embeddings.py)
+const EMBED_DIMS = 512;      // must match emb.bin (tools/make_embeddings.py)
 const API = "https://generativelanguage.googleapis.com/v1beta/models/";
 
 const RULES = [
@@ -111,6 +111,7 @@ async function gemini(env, model, method, payload, waitMs = 15000) {
 
 // ---------- finding the episodes: embeddings, no answer-model quota ----------
 // emb.bin: uint16 count, uint16 dims, count x uint16 episode numbers, count x dims int8 vectors.
+// Each vector is one piece of an episode (a section or a key point); an episode has several.
 let episodeIndex = null;
 async function loadIndex(env) {
   if (!episodeIndex) {
@@ -121,7 +122,9 @@ async function loadIndex(env) {
     const count = view.getUint16(0, true);
     const dims = view.getUint16(2, true);
     const ids = Array.from({ length: count }, (_, i) => view.getUint16(4 + 2 * i, true));
-    episodeIndex = { count, dims, ids, vectors: new Int8Array(buf, 4 + 2 * count, count * dims) };
+    const index = { count, dims, ids, vectors: new Int8Array(buf, 4 + 2 * count, count * dims) };
+    if (dims !== EMBED_DIMS) return index; // an older file: use it for nothing, and do not keep it
+    episodeIndex = index;
   }
   return episodeIndex;
 }
@@ -137,12 +140,15 @@ async function findEpisodes(env, text, limit) {
     if (!res.ok) return [];
     const query = (await res.json()).embedding?.values || [];
     if (query.length !== index.dims) return [];
-    const scored = index.ids.map((id, i) => {
+    // An episode scores as its best-matching piece.
+    const best = new Map();
+    for (let i = 0; i < index.count; i++) {
       let score = 0;
       for (let d = 0, off = i * index.dims; d < index.dims; d++) score += query[d] * index.vectors[off + d];
-      return [score, id];
-    });
-    return scored.sort((a, b) => b[0] - a[0]).slice(0, limit).map((s) => s[1]);
+      const id = index.ids[i];
+      if (!(best.get(id) >= score)) best.set(id, score);
+    }
+    return [...best].sort((a, b) => b[1] - a[1]).slice(0, limit).map((s) => s[0]);
   } catch {
     return [];
   }

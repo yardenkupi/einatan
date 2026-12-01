@@ -45,8 +45,23 @@ def clip(s, n):
     return s if len(s) <= n else s[:n] + "…"
 def flat(s):
     return re.sub(r"\s+", " ", s.replace("**", "")).strip()
-# One line per episode for the embeddings index (tools/make_embeddings.py): "NNN<TAB>text".
-embed = "\n".join(f"{r['n']}\t{r['title']}. {flat(r['oneLine'])} {clip(flat(r['key']), 600)}" for r in recs)
+# Pieces for the embeddings index (tools/make_embeddings.py), one per line: "NNN<TAB>text".
+# Most episodes answer several unrelated listener questions, so each section and each key point
+# is its own piece, and an episode ranks by its best piece.
+SKIP_SECTION = re.compile(r"^(פתיחה|סיום|הקדמה|פרסומת|שיר הסיום)")
+TIME = re.compile(r"\s*\((בערך\s*)?[\d:–\-\s]+(בערך\s*)?[\d:–\-]*\)\s*")
+def pieces(r):
+    out = [f"{r['title']}. {flat(r['oneLine'])}"]
+    for line in r["key"].splitlines():
+        point = flat(re.sub(r"^\s*(\d+\.|[-*])\s*", "", line))
+        if len(point) > 20:
+            out.append(f"{r['title']}: {point}")
+    for m in re.finditer(r"(?m)^### (.*)\n([\s\S]*?)(?=^### |\Z)", r["body"]):
+        heading = TIME.sub(" ", m.group(1)).strip()
+        if not SKIP_SECTION.match(heading):
+            out.append(f"{heading}. {clip(flat(m.group(2)), 260)}")
+    return out
+embed = "\n".join(f"{r['n']}\t{p}" for r in recs for p in pieces(r))
 (app / "embed.txt").write_text(embed + "\n", encoding="utf-8")
 (app / "index.txt").unlink(missing_ok=True)
 for old in (app / "ep").glob("*.txt"):
