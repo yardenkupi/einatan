@@ -17,7 +17,10 @@ vectors = []
 for start in range(0, len(lines), BATCH):
     for attempt in range(4):
         try:
-            with urllib.request.urlopen(f"{worker}/build-embeddings?from={start}&to={start + BATCH}", timeout=120) as res:
+            # Cloudflare refuses Python's default User-Agent (error 1010).
+            req = urllib.request.Request(f"{worker}/build-embeddings?from={start}&to={start + BATCH}",
+                                         headers={"User-Agent": "einatan-tools/1.0"})
+            with urllib.request.urlopen(req, timeout=120) as res:
                 data = json.load(res)
             break
         except urllib.error.HTTPError as err:
