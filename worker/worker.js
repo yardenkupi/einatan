@@ -81,9 +81,11 @@ function reply(request, env, status, message) {
   });
 }
 
+// Site files are cached for an hour; bump DATA_VERSION when the data files change so the new ones are used at once.
+const DATA_VERSION = "2";
 function siteFetch(env, path) {
   const base = env.SITE_URL.replace(/\/+$/, "");
-  return fetch(`${base}/${path}`, { cf: { cacheTtl: 3600, cacheEverything: true } });
+  return fetch(`${base}/${path}?v=${DATA_VERSION}`, { cf: { cacheTtl: 3600, cacheEverything: true } });
 }
 async function siteText(env, path) {
   const res = await siteFetch(env, path);
