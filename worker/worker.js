@@ -178,11 +178,18 @@ function blend(byMeaning, byWords) {
 }
 
 // ---------- the answer ----------
-function answerPayload(model, system, contents, withThinking) {
+// Thinking adds tokens and time; these answers do not need it. Settings to try, least thinking first:
+// models differ in what they accept (gemini-3.8-flash refuses "minimal"), so a refused one moves to the next.
+function thinkingOptions(model) {
+  if (model.startsWith("gemini-2.5")) return [{ thinkingBudget: 0 }, null];
+  if (model.startsWith("gemini-")) return [{ thinkingLevel: "minimal" }, { thinkingLevel: "low" }, null];
+  return [null];
+}
+const thinkingAccepted = new Map(); // model -> index in thinkingOptions() it accepted, for this worker instance
+
+function answerPayload(model, system, contents, thinking) {
   const generationConfig = { temperature: 0.6, maxOutputTokens: 3000 };
-  // Thinking adds tokens and time; these answers do not need it.
-  if (withThinking && model.startsWith("gemini-2.5")) generationConfig.thinkingConfig = { thinkingBudget: 0 };
-  else if (withThinking && model.startsWith("gemini-")) generationConfig.thinkingConfig = { thinkingLevel: "minimal" };
+  if (thinking) generationConfig.thinkingConfig = thinking;
   if (model.startsWith("gemma-")) {
     // Gemma takes no system instruction: put it at the top of the first user turn.
     const [first, ...rest] = contents;
@@ -197,16 +204,18 @@ async function streamAnswer(env, system, contents) {
   let failure = { status: 429, detail: "all models are out of quota" };
   for (const model of models(env)) {
     if ((coolUntil.get(model) || 0) > Date.now()) continue;
-    for (const withThinking of [true, false]) {
-      const res = await gemini(env, model, "streamGenerateContent?alt=sse", answerPayload(model, system, contents, withThinking));
-      if (res.ok) return { res, model, tried };
+    const options = thinkingOptions(model);
+    for (let k = thinkingAccepted.get(model) || 0; k < options.length; k++) {
+      const res = await gemini(env, model, "streamGenerateContent?alt=sse", answerPayload(model, system, contents, options[k]));
+      if (res.ok) { thinkingAccepted.set(model, k); return { res, model, tried }; }
       const detail = (await res.text().catch(() => "")).slice(0, 800);
       const reason = (detail.match(/"message":\s*"([^"]{0,90})/)?.[1] || "").replace(/[^\x20-\x7e]/g, "");
       tried.push(`${model}:${res.status} ${reason}`.trim());
       failure = { status: res.status, detail };
       if (res.status === 429) coolDown(model, detail);
       if (res.status >= 500) coolUntil.set(model, Date.now() + 120000); // overloaded: skip it for two minutes
-      if (!(res.status === 400 && withThinking && /think/i.test(detail))) break; // else: retry without the thinking setting
+      if (!(res.status === 400 && options[k] && /think/i.test(detail))) break; // else: try the next thinking setting
+      thinkingAccepted.set(model, k + 1);
     }
     if (failure.status === 401 || failure.status === 403) break; // a key problem: no other model will do better
   }
