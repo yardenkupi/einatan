@@ -357,32 +357,49 @@ a.chip:hover { outline: 1px solid var(--accent); }
 
   // ---------- rendering ----------
   const TIME_RANGE = /(\d{1,2}:\d{2}(?::\d{2})?\s*[–-]\s*\d{1,2}:\d{2}(?::\d{2})?)/g;
-  function renderMarkdown(target, text) {
+  // ids: the episodes an answer is based on, so "פרק 207" in it can link to the right episode.
+  function renderMarkdown(target, text, ids) {
     if (window.marked && window.DOMPurify) {
       // Keep time ranges such as 0:00–6:00 left-to-right inside the RTL text.
       const html = marked.parse(text, { gfm: true }).replace(TIME_RANGE, '<bdi dir="ltr">$1</bdi>');
       target.innerHTML = DOMPurify.sanitize(html);
-      linkEpisodes(target);
+      linkEpisodes(target, ids || []);
     } else {
       target.textContent = text;
     }
   }
-  // Turn "#NNN" mentions into links to the episode page inside the app.
-  function linkEpisodes(root) {
+  // The podcast's own number of an episode ("207"), or "" for a bonus episode.
+  function realNumber(e) { return (e.label.match(/\d+/) || [""])[0]; }
+  // Turn episode mentions into links to the episode page inside the app: "פרק 207" (the podcast's number,
+  // for the episodes the answer used) and "#NNN" (the app's own numbering, in answers saved before),
+  // which is shown as the podcast's number.
+  const EP_MENTION = /פרק\s+(\d{1,3})|#(\d{3})/g;
+  function linkEpisodes(root, ids) {
+    const byReal = new Map();
+    for (const n of ids) if (byN.has(n) && realNumber(byN.get(n))) byReal.set(realNumber(byN.get(n)), n);
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     const nodes = [];
-    while (walker.nextNode()) if (/#\d{3}/.test(walker.currentNode.nodeValue) && !walker.currentNode.parentElement.closest("a")) nodes.push(walker.currentNode);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      EP_MENTION.lastIndex = 0;
+      if (EP_MENTION.test(node.nodeValue) && !node.parentElement.closest("a")) nodes.push(node);
+    }
     for (const node of nodes) {
+      const text = node.nodeValue;
       const frag = document.createDocumentFragment();
       let last = 0;
-      node.nodeValue.replace(/#(\d{3})/g, (m, num, idx) => {
-        frag.append(node.nodeValue.slice(last, idx));
-        if (byN.has(Number(num))) { const a = el("a", "ep-link", m); a.href = `#ep-${num}`; frag.append(a); }
-        else frag.append(m);
+      text.replace(EP_MENTION, (m, real, own, idx) => {
+        frag.append(text.slice(last, idx));
+        const n = real ? byReal.get(real) : Number(own);
+        if (n && byN.has(n)) {
+          // An old "#211" right after the word "פרק" shows just the number, not "פרק פרק 207".
+          const shown = real ? m : /פרק\s*$/.test(text.slice(0, idx)) && realNumber(byN.get(n)) ? realNumber(byN.get(n)) : byN.get(n).label;
+          const a = el("a", "ep-link", shown); a.href = `#ep-${pad(n)}`; frag.append(a);
+        } else frag.append(m);
         last = idx + m.length;
         return m;
       });
-      frag.append(node.nodeValue.slice(last));
+      frag.append(text.slice(last));
       node.replaceWith(frag);
     }
   }
@@ -393,7 +410,7 @@ a.chip:hover { outline: 1px solid var(--accent); }
     for (const n of known) {
       const e = byN.get(n);
       const a = el("a", "chip"); a.href = `#ep-${pad(n)}`; a.title = e.label + " — " + e.title;
-      a.append(el("b", null, "#" + pad(n)), el("span", null, e.title));
+      a.append(el("b", null, e.label), el("span", null, e.title));
       foot.append(a);
     }
     return foot;
@@ -417,7 +434,7 @@ a.chip:hover { outline: 1px solid var(--accent); }
   }
   function finishBot(view, text, ids, extra) {
     view.status.remove();
-    if (text) renderMarkdown(view.answer, text);
+    if (text) renderMarkdown(view.answer, text, ids);
     if (extra) view.box.append(extra);
     const foot = epChips(ids, "על בסיס הפרקים:");
     if (text) {
@@ -448,7 +465,7 @@ a.chip:hover { outline: 1px solid var(--accent); }
     for (const n of ids) {
       const e = byN.get(n);
       const sec = el("section");
-      const h = el("h4"); const a = el("a", null, `#${pad(n)} · ${e.title}`); a.href = `#ep-${pad(n)}`; h.append(a);
+      const h = el("h4"); const a = el("a", null, `${e.label} · ${e.title}`); a.href = `#ep-${pad(n)}`; h.append(a);
       const key = el("div", "answer"); renderMarkdown(key, e.key);
       sec.append(h, el("p", null, e.oneLine.replace(/\*\*/g, "")), key);
       wrap.append(sec);
@@ -557,7 +574,7 @@ a.chip:hover { outline: 1px solid var(--accent); }
       const { text: answer, finish } = await streamAnswer(res, (t) => {
         partial = t;
         if (frame) return;
-        frame = requestAnimationFrame(() => { frame = 0; view.status.hidden = true; renderMarkdown(view.answer, partial); });
+        frame = requestAnimationFrame(() => { frame = 0; view.status.hidden = true; renderMarkdown(view.answer, partial, chat.eps); });
       });
       if (frame) cancelAnimationFrame(frame);
       if (!answer.trim()) throw { code: finish === "SAFETY" || finish === "PROHIBITED_CONTENT" ? "blocked" : "upstream" };
@@ -601,7 +618,7 @@ a.chip:hover { outline: 1px solid var(--accent); }
     if (!e) { closeSheet(); return; }
     els.epSearch.hidden = true;
     const body = els.sheetBody; body.replaceChildren();
-    body.append(el("div", "ep-eyebrow", `#${pad(n)} · ${e.label}`));
+    body.append(el("div", "ep-eyebrow", e.label));
     const h = el("h2", "ep-title", e.title); h.id = "sheet-heading"; body.append(h);
     const meta = el("div", "ep-meta");
     if (e.released) meta.append(el("span", null, "פורסם: " + e.released));
@@ -624,13 +641,18 @@ a.chip:hover { outline: 1px solid var(--accent); }
     body.append(count, list);
     const draw = () => {
       const q = els.epSearch.value.trim();
-      const order = q ? localRank(q).map((r) => r.n) : KB.map((e) => e.n);
+      let order = q ? localRank(q).map((r) => r.n) : KB.map((e) => e.n);
+      // A number finds the episode with that podcast number first.
+      if (/^\d{1,3}$/.test(q)) {
+        const exact = KB.filter((e) => realNumber(e) === q).map((e) => e.n);
+        order = [...exact, ...order.filter((n) => !exact.includes(n))];
+      }
       count.textContent = q ? `${order.length} פרקים מתאימים` : `${order.length} פרקים, מהחדש לישן`;
       list.replaceChildren();
       for (const n of order.slice(0, 200)) {
         const e = byN.get(n);
         const li = el("li"); const a = el("a"); a.href = `#ep-${pad(n)}`;
-        const t = el("span", "t"); t.append(el("b", null, "#" + pad(n)), document.createTextNode(e.title));
+        const t = el("span", "t"); t.append(el("b", null, e.label), document.createTextNode(e.title));
         a.append(t, el("span", "o", e.oneLine.replace(/\*\*/g, "")));
         li.append(a); list.append(li);
       }

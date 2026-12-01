@@ -68,7 +68,8 @@ for old in (app / "ep").glob("*.txt"):
     old.unlink()
 # The prompt gets only the one-line summary and the key points of each episode (short = more questions per day).
 for r in recs:
-    text = (f"#{r['n']:03d} \"{r['title']}\"\n{r['oneLine'].replace('**', '')}\n{r['key'].replace('**', '')}\n")
+    # Headed by the podcast's own episode name ("פרק 207"), which the answers cite.
+    text = (f"{r['label'] or 'פרק'} · \"{r['title']}\"\n{r['oneLine'].replace('**', '')}\n{r['key'].replace('**', '')}\n")
     (app / "ep" / f"{r['n']:03d}.txt").write_text(text, encoding="utf-8")
 if principles.resolve() != (app / "principles.he.md").resolve():
     shutil.copyfile(principles, app / "principles.he.md")
